@@ -1288,7 +1288,7 @@ $('#dExit').onclick=exitDemo;
 $('#dAuto').onclick=()=>{if(demoT){clearInterval(demoT);demoT=null;$('#dAuto').textContent='Play';return}
   $('#dAuto').textContent='Pause';demoT=setInterval(()=>{if(!demo)return;if(demo.steps[demo.i].k=='end'){clearInterval(demoT);demoT=null;$('#dAuto').textContent='Play';return}demoNext()},4500)};
 $('#demoB').onclick=startDemo;$('#demoR').onclick=startDemo;
-const clampZ=z=>Math.min(1.6,Math.max(.25,z));
+const clampZ=z=>Math.min(1.6,Math.max(.6/camD,z));// closest view: 60 cm from the target, on any screen
 $('#zin').onclick=()=>zoomGoal=clampZ(zoomGoal*.8);
 $('#zout').onclick=()=>zoomGoal=clampZ(zoomGoal/.8);
 cv.addEventListener('wheel',e=>{e.preventDefault();zoomGoal=clampZ(zoomGoal*Math.exp(e.deltaY*.0012))},{passive:false});
