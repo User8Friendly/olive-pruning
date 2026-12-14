@@ -36,10 +36,6 @@ main{display:flex;flex-direction:column;height:calc(100svh - var(--hh,66px));min
 #toast.bad{border-color:var(--bad)}#toast.ok{border-color:var(--ok)}
 #toast strong{display:block;font-size:18px}
 #toast p{margin:2px 0 0;font-size:15px}
-#dots{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.cdot{position:absolute;left:0;top:0;width:36px;height:36px;margin:-18px 0 0 -18px;padding:0;min-height:0;background:none;border-radius:50%;pointer-events:auto;display:grid;place-items:center}
-.cdot i{display:block;width:14px;height:14px;border-radius:50%;background:#fffdf5;box-shadow:0 0 0 2px #1d2414,0 1px 4px #0008}
-.cdot.on i{background:var(--sun);width:18px;height:18px}
 #tip{position:absolute;left:14px;top:50px;background:#1d2414cc;padding:6px 12px;border-radius:999px;font-size:14px}
 #zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
 #demo{background:#fffdf5;color:#1d2414;padding:10px 16px 12px;border-top:4px solid var(--sun);flex:0 1 auto;min-height:0;max-height:50%;display:flex}
@@ -122,7 +118,6 @@ aside>p{margin:0 0 12px;color:#c7cdb5;font-size:15px}
     <div id="stage">
       <div id="load">Growing the grove…</div>
       <canvas id="cv" aria-label="3D olive tree. Drag sideways to turn it, tap a branch to select it."></canvas>
-      <div id="dots" aria-label="Places to cut"></div>
       <div id="turn"></div>
       <div id="toast" role="status" aria-live="polite"><strong></strong><p></p></div>
       <div id="tip">Drag to turn and tilt · two fingers to zoom and move · ✥ to slide the view · tap a branch</div>
@@ -198,8 +193,8 @@ const T={
   sucker:{name:'Sucker removed',pts:10,good:1,msg:'Shoots from the roots or low on the trunk steal water and vigour from the crown.'},
   dead:{name:'Dead wood removed',pts:10,good:1,msg:'Grey, leafless wood harbours pests and olive knot. Always first out.'},
   deadtip:{name:'Dead tip removed',pts:4,good:1,msg:'Small dead twigs harbour pests. Snip back to living wood.'},
-  broken:{name:'Broken branch removed',pts:8,good:1,msg:'A split, hanging branch heals badly and lets rot in. Cut back below the break to sound wood.'},
-  knot:{name:'Olive knot removed',pts:8,good:1,msg:'Galls of olive knot, a bacterial disease. Cut well below the lowest gall, then disinfect your tools.'},
+  broken:{name:'Broken branch removed',pts:8,good:1,msg:'A split, hanging branch heals badly and lets rot in. Take it off just outside the collar.'},
+  knot:{name:'Olive knot removed',pts:8,good:1,msg:'Galls of olive knot, a bacterial disease. Remove it at the collar, then disinfect your tools.'},
   borer:{name:'Borer damage removed',pts:8,good:1,msg:'Bore holes and sawdust: larvae tunnel in weak wood. Remove it at the collar and carry it out of the grove.'},
   sooty:{name:'Sooty mould removed',pts:6,good:1,msg:'Black mould on honeydew from scale insects, in dense still shade. Remove the worst shoots and open the crown to air and light.'},
   hang:{name:'Only the broken end',pts:-2,good:0,msg:'The splintered end is still on the tree. Cut back below the break, to sound wood.'},
@@ -209,8 +204,8 @@ const T={
   water:{name:'Water sprout removed',pts:8,good:1,msg:'Straight, vertical and vigorous, it bears nothing and shades the tree.'},
   upshoot:{name:'Upright shoot removed',pts:4,good:1,msg:'A vertical shoot on a fruiting branch becomes tomorrow’s water sprout.'},
   toohigh:{name:'Over-height shoot removed',pts:6,good:1,msg:'The over-the-row harvester only clears about 3.3–3.6 m. Growth above that is out of reach and shades the hedge.'},
-  alley:{name:'Alley branch dealt with',pts:6,good:1,msg:'The hedge stays narrow so the harvester fits over it and light reaches the next row.'},
-  neighbor:{name:'Overlap dealt with',pts:6,good:1,msg:'Past halfway to the next tree, two crowns shade each other’s fruiting wood.'},
+  alley:{name:'Alley shoot removed',pts:6,good:1,msg:'The hedge stays narrow so the harvester fits over it and light reaches the next row.'},
+  neighbor:{name:'Overlap removed',pts:6,good:1,msg:'Past halfway to the next tree, two crowns shade each other’s fruiting wood.'},
   shape:{name:'Stray shoot trimmed',pts:5,good:1,msg:'On an ornamental tree, a shoot sticking out of the outline spoils the shape.'},
   cross:{name:'Crossing branch removed',pts:8,good:1,msg:'Branches that rub open wounds where disease gets in.'},
   inward:{name:'Inward branch removed',pts:6,good:1,msg:'An open centre lets sun and air reach every olive.'},
@@ -355,7 +350,7 @@ const RL={sucker:['Suckers','Thin shoots rising from the roots or the base of th
   rival:['Rival','A vigorous shoot competing with the frame or the leader.'],
   water:['Water sprouts','Straight shoots growing vertically up from a limb.'],upshoot:['Upright shoots','Small vertical shoots on top of a fruiting branch.'],
   toohigh:['Over height','Shoots above the top line, about 3.4 m.'],alley:['Into the alley','Branches reaching past the lines, about 0.8 m from the row: shorten them to a side shoot inside.'],
-  neighbor:['Overlap','Branches reaching past the ring, halfway to the next tree: shorten them to a side shoot inside.'],shape:['Stray shoots','Long shoots sticking out of the crown outline.'],
+  neighbor:['Overlap','Branches reaching past the ring, halfway to the next tree.'],shape:['Stray shoots','Long shoots sticking out of the crown outline.'],
   cross:['Crossing branches','Shoots that grow sideways through a neighbouring limb.'],inward:['Inward branches','Shoots heading into the centre of the crown.']};
 const sgn=n=>n>0?'+'+n:n<0?'−'+(-n):'0';
 function ruleList(){
@@ -367,7 +362,6 @@ function ruleList(){
   else{
     out.push([K.purpose=='orn'?'−1':'−3','Don’t tip healthy shoots','Snipping shoot tips makes the tree bushy'+(K.purpose=='orn'?'.':' and removes next year’s olives.')]);
     out.push(['−2','Cut faults at the base','Cutting only the end of a problem branch.']);
-    out.push(['−3 to −5','Cut in the right place','Just outside the collar: never flush, never a stub. Shorten overgrown branches back to a side shoot.']);
     if(K.f.knot)out.push(['−4','Clean your tools','After cutting olive knot, disinfect the blades before the next cut.']);
     out.push([K.purpose=='orn'?'−2':K.oneSide?'−8 / −2':'−8','Spare healthy side shoots',K.purpose=='orn'?'Leafy shoots that make the outline.':K.oneSide?'Fruiting wood: −8 on the crop side, −2 on the pruning side.':'Leafy side shoots bearing olives.']);
     out.push(['−25',K.form=='leader'?'Keep the leader':'Keep the main limbs',K.form=='leader'?'The vertical stem the hedge is built on.':'The thick limbs that carry the crown.']);
@@ -624,17 +618,25 @@ const HI=new Map();
 // The tree is drawn as three batched meshes (bark, leaves, olives). Each vertex carries its branch number;
 // a one-row texture says per branch whether it is still there (r), highlighted (g) and see-through (b).
 const visTex={value:null},visW={value:1};let visData=new Uint8Array(4),shadowDirty=true;
+// while a branch is selected, everything else turns see-through and greyed, so the selected branch stands out
+const DIMCUT=c=>`if(uFocus>.5&&vFoc<.5){vec2 fc=mod(floor(gl_FragCoord.xy),2.);if(${c})discard;}`;
+const DIMCOL='if(uFocus>.5&&vFoc<.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11))*.7+.2),.6);';
+function focusify(m){m.onBeforeCompile=s=>{s.uniforms.uFocus=uFocus;
+  s.fragmentShader='uniform float uFocus;\n'+s.fragmentShader.replace('void main() {','void main() {\nfloat vFoc=0.;\n'+DIMCUT('fc.x==fc.y')).replace('#include <dithering_fragment>','#include <dithering_fragment>\n'+DIMCOL)};
+  m.customProgramCacheKey=()=>'olivefocus';return m}
 function batchify(m,part,depth){
   const prev=m.onBeforeCompile;
-  m.onBeforeCompile=(s,r)=>{if(prev)prev(s,r);s.uniforms.uVis=visTex;s.uniforms.uVisW=visW;
-    s.vertexShader='attribute float bid;attribute float bt;uniform sampler2D uVis;uniform float uVisW;varying vec3 vGlow;varying float vGhost;varying float vBt;varying float vCut;\n'+s.vertexShader.replace('#include <project_vertex>',`vec4 vsx=texture2D(uVis,vec2((bid+.5)/uVisW,.5));transformed*=step(.5,vsx.r);vBt=bt;vCut=vsx.a;
-      float gk=floor(vsx.g*255.+.5);vGlow=gk==1.?vec3(.29,.22,0.):${part==0?'gk==2.?vec3(.12,.33,.07):':''}vec3(0.);vGhost=vsx.b;
+  m.onBeforeCompile=(s,r)=>{if(prev)prev(s,r);s.uniforms.uVis=visTex;s.uniforms.uVisW=visW;s.uniforms.uFocus=uFocus;
+    s.vertexShader='attribute float bid;attribute float bt;uniform sampler2D uVis;uniform float uVisW;varying vec3 vGlow;varying float vGhost;varying float vBt;varying float vCut;varying float vFoc;\n'+s.vertexShader.replace('#include <project_vertex>',`vec4 vsx=texture2D(uVis,vec2((bid+.5)/uVisW,.5));transformed*=step(.5,vsx.r);vBt=bt;vCut=vsx.a;
+      float gk=floor(vsx.g*255.+.5);vFoc=gk==1.||gk==3.?1.:0.;vGlow=gk==1.?vec3(.29,.22,0.):${part==0?'gk==2.?vec3(.12,.33,.07):':''}vec3(0.);vGhost=vsx.b;
       #include <project_vertex>`);
     s.fragmentShader='varying float vBt;varying float vCut;\n'+s.fragmentShader.replace('void main() {','void main() {\nif(vCut<.999&&vBt>vCut)discard;');
-    if(!depth){s.fragmentShader='varying vec3 vGlow;varying float vGhost;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow;');
+    if(!depth){s.fragmentShader='varying vec3 vGlow;varying float vGhost;varying float vFoc;uniform float uFocus;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow;')
+        .replace('void main() {','void main() {\n'+DIMCUT(part?'fc.x+fc.y>.5':'fc.x==fc.y')).replace('#include <dithering_fragment>','#include <dithering_fragment>\n'+DIMCOL);
       if(part)s.fragmentShader=s.fragmentShader.replace('void main() {','void main() {\nif(vGhost>.5){vec2 fc=floor(mod(gl_FragCoord.xy,3.));if(fc.x+fc.y*3.>1.5)discard;}')}};
   m.customProgramCacheKey=()=>'olivebatch'+part+(depth?'d':'');
   return m}
+const uFocus={value:0};
 const BATCH={bark:batchify(Object.assign(barkMat(0xffffff),{vertexColors:true}),0),leaf:batchify(leafMat(),1),olive:batchify(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.05}),1)};
 const BDEPTH={solid:batchify(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),0,true),leaf:batchify(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:leafTex,alphaTest:.5}),1,true)};
 let batchMeshes=[];
@@ -866,7 +868,7 @@ function build(seed,sp){
   for(const[p,r,sy] of knots){const g=new THREE.SphereGeometry(r,16,12);const pa=g.attributes.position;
     for(let i=0;i<pa.count;i++){const x=pa.getX(i),y=pa.getY(i),z=pa.getZ(i),k=1+.12*Math.sin(x*31+z*17)*Math.sin(y*23);pa.setXYZ(i,x*k,y*k*(sy||.8),z*k)}
     g.computeVertexNormals();g.translate(p.x,p.y,p.z);tg.push(g)}
-  const tm=new THREE.Mesh(merge(tg),barkM(K.strands>1?0xd2c8bc:0xffffff));tm.castShadow=tm.receiveShadow=true;trunk.group.add(tm);
+  const tm=new THREE.Mesh(merge(tg),focusify(barkMat(K.strands>1?0xd2c8bc:0xffffff)));tm.castShadow=tm.receiveShadow=true;trunk.group.add(tm);
   // table olives: this year one side is pruned (the side the ribbon faces)
   const sideDir=isL?new V(0,0,1):new V(Math.cos(a0+1),0,Math.sin(a0+1));
   for(const b of branches){const m=b.curve.getPointAt(.5);b.side=m.x*sideDir.x+m.z*sideDir.z;b.req=!K.oneSide||SAN.includes(b.type)||b.side>0}
@@ -1049,7 +1051,7 @@ function animateCut(b,onCut,restore,onDone,ct=.05){
   const best=placeTool(b,p,Z,rig,kind,set,blade,tilt,prefX,c,p.clone().addScaledVector(c,dist));
   const X=best.X;rig.quaternion.copy(best.q);if(set)set(.3);if(blade)blade.position.set(0,0,0);
   rig.position.copy(p);tree.add(rig);
-  ring.visible=false;glow(b,false);
+  glow(b,true,3);
   const ghosted=[];
   // move in a little, never closer than the person already was
   const saved={tg:tgtGoal.clone(),z:zoomGoal};
@@ -1164,61 +1166,16 @@ const removedFrac=p=>{let n=0;const cs=p.cut||NOCUT;
     if(p.removed.has(b.id))n+=sub(b);else if(cs.has(b.id)&&b.leaves)n+=b.cards.filter(c=>c.u>=cs.get(b.id)).length}
   return n/TOTAL};
 // ---------- where on a branch to cut ----------
-const BADKID=['dead','deadtip','hang','knot','borer','sooty','upshoot','water','cross','inward'];
 const qcut=t=>Math.min(254,Math.max(1,Math.round(t*255)));
 const toolR=r=>r<=.011?'sec':r<=.026?'lop':'saw';
 function radAt(b,t){let r=b.r0+(b.r1-b.r0)*Math.pow(t,.8);if(b.collar!=null)r*=1+.35*Math.exp(-Math.max(0,t*b.L-b.collar)/(b.r0*1.2+.004));return r}
-// the places a cut can go: flush or just outside the collar at the base (one spot on thin shoots), and just above each side shoot
-function cutPoints(b){
-  const ps=[];
-  if(b.tc-b.tf>.002)ps.push({t:b.tf,kind:'flush'},{t:b.tc,kind:'collar'});else ps.push({t:b.tc,kind:'base'});
-  for(const c of b.children){if(c.at==null)continue;const t=c.at+(c.r0*1.5+.015)/b.L;if(t>b.tc+.03&&t<.97)ps.push({t,kind:'fork',child:c})}
-  return ps.sort((a,c)=>a.t-c.t)}
-const okKid=cp=>cp.kind=='fork'&&!!cp.child&&!BADKID.includes(cp.child.type);
-const inside=(b,t)=>{const q=b.curve.getPointAt(t);return b.type=='alley'?Math.abs(q.z)<=.8:b.type=='neighbor'?Math.hypot(q.x,q.z)<=3:true};
-function bestCut(b){
-  const ps=cutPoints(b),forks=ps.filter(okKid),base=ps.find(c=>c.kind=='collar'||c.kind=='base');
-  if(b.type=='alley'||b.type=='neighbor'){const f=forks.filter(c=>inside(b,c.t));if(f.length)return f[f.length-1]}
-  if(b.type=='broken'&&forks.length)return forks[forks.length-1];
-  if(b.type=='knot'){const f=forks.filter(c=>c.t<b.g0-.05);if(f.length)return f[f.length-1]}
-  return base}
-const CUTNAME={flush:b=>`Flush against the ${b.parent&&b.parent.type=='trunk'?'trunk':'wood it grows from'}`,collar:()=>'Just outside the collar',base:()=>'At the base',fork:()=>'Just above a side shoot',stub:()=>'Partway along, with no side shoot'};
+// every cut takes the whole branch, just outside the collar (at the base on thin shoots)
+const bestCut=b=>b.tc-b.tf>.002?{t:b.tc,kind:'collar'}:{t:b.tc,kind:'base'};
 // a cut at the base takes the whole branch; a cut further out takes only what lies beyond it
 function plan(p,b,cp){if(!p.cut)p.cut=new Map();p.cut.set(b.id,cp.t);
   if(cp.kind=='collar'||cp.kind=='flush'||cp.kind=='base')p.removed.add(b.id);
   else for(const c of b.children)if(c.at!=null&&c.at>=cp.t-1e-4)p.removed.add(c.id)}
 const cutLeaves=(b,t)=>(b.leaves?b.cards.filter(c=>c.u>=t).length:0)+b.children.filter(c=>c.at!=null&&c.at>=t-1e-4).reduce((s,c)=>s+sub(c),0);
-// how one cut scores, given where it was made
-function judge(b,cp){
-  const o=rate(b);if(o.soft)return o;
-  const k=cp.kind,base=k=='collar'||k=='base',r={...o},set=(pts,msg,name,ok)=>{r.pts=pts;r.msg=msg;if(name)r.name=name;r.good=pts>0&&ok?1:0;r.soft=pts>0&&!ok?1:0;return r};
-  const FLUSH='It went into the collar, the swollen ring where a branch meets the wood it grows from. That ring seals the wound: cut just outside it.';
-  const STUB='No side shoot takes over below the cut, so the stub dies back or sprouts a tangle.';
-  if(!FAULTS.includes(b.type)){
-    if(k=='stub')return set(Math.min(o.pts,0)-2,o.msg+' And the stub left behind dies back.');
-    if(k=='fork'&&b.type=='lateral')return set(K.purpose=='orn'?-1:-3,'Shortening a healthy branch removes next year’s olives and makes the tree bushy.','Shortened a fruiting branch');
-    return r}
-  if(b.type=='alley'||b.type=='neighbor'){
-    if(k=='fork')return okKid(cp)&&inside(b,cp.t)?set(o.pts+2,'Shortened back to a side shoot inside the line: the branch stays within bounds and keeps its fruiting wood.','Shortened to a side shoot',1):set(-2,'It still reaches past the line. Shorten it further back, to a healthy side shoot inside.','Not far enough back');
-    if(base)return set(o.pts-2,o.msg+' Shortening it back to a side shoot inside the line would have kept some fruiting wood.');
-    if(k=='flush')return set(o.pts-5,FLUSH,'Removed, but flush');
-    return set(o.pts-4,STUB,'Stub left')}
-  if(b.type=='broken'){
-    if(k=='fork')return okKid(cp)?set(o.pts+1,'Cut back below the break, just above a healthy side shoot that now takes over.','Broken branch cut back',1):set(o.pts-3,STUB);
-    if(base)return set(o.pts,o.msg,0,1);
-    if(k=='flush')return set(o.pts-3,FLUSH,'Removed, but flush');
-    return set(o.pts-3,'Below the break, but '+STUB.charAt(0).toLowerCase()+STUB.slice(1),'Stub left')}
-  if(b.type=='knot'){
-    if(cp.t>b.g0-.02)return set(-3,'Galls are still on the tree. Cut well below the lowest one, into clean wood.','Gall left on the tree');
-    if(k=='fork')return okKid(cp)?set(o.pts+1,'Well below the galls, just above a healthy side shoot. Now disinfect the blades.','Olive knot cut out',1):set(o.pts-3,STUB);
-    if(base)return r;
-    if(k=='flush')return set(o.pts-3,FLUSH,'Removed, but flush');
-    return set(o.pts-3,STUB,'Stub left')}
-  // everything else comes off whole, just outside the collar
-  if(base)return r;
-  if(k=='flush')return set(o.pts-3,FLUSH,'Removed, but flush');
-  if(k=='fork')return set(T.part.pts,T.part.msg,T.part.name);
-  return set(o.pts-5,'A stub was left: it dies back or sprouts again. Take it off just outside the collar.','Stub left')}
 // fresh wounds and stubs stay visible on the tree
 const woundM=new THREE.MeshStandardMaterial({color:C(0xd9c49c),roughness:.85,side:THREE.DoubleSide}),gallM=new THREE.MeshStandardMaterial({color:C(0x5a4630),roughness:.9});
 let wounds=null;
@@ -1237,39 +1194,14 @@ function applyVis(p){const cs=p.cut||NOCUT;
   visChanged();showWounds(p);
   pickList=branches.filter(b=>b.type!=='trunk'&&!gone(b,p.removed)).flatMap(b=>b.pick)}
 
-const ring=new THREE.Mesh(new THREE.TorusGeometry(1,.14,8,32),new THREE.MeshBasicMaterial({color:0xf4c430,depthTest:false}));
-ring.renderOrder=5;ring.visible=false;
-function glow(b,on){(function w(x){setCh(x.id,1,on?1:0);x.children.forEach(w)})(b);visChanged()}
+function glow(b,on,k){(function w(x){setCh(x.id,1,on?k||1:0);x.children.forEach(w)})(b);visChanged()}
 const limbGlow=on=>{branches.filter(b=>b.type=='scaffold'||b.type=='leader').forEach(b=>setCh(b.id,1,on?2:0));visChanged()};
-let selCut=null,dotPts=[];
-function select(b,cp){
+let selCut=null;
+function select(b){
   if(sel)glow(sel,false);
-  sel=b;selCut=null;ring.visible=false;
-  if(b){glow(b,true);tree.add(ring)}
-  makeDots();setCut(cp||null);
-}
-// the yellow line across the branch: exactly where the blade will go
-function setCut(cp){
-  if(cp&&dotPts.length){const m=dotPts.find(d=>d.kind==cp.kind&&Math.abs(d.t-cp.t)<1e-6);if(m)cp=m}
-  selCut=sel?cp:null;ring.visible=!!selCut;
-  if(selCut){const b=sel,t=qcut(selCut.t)/255;ring.position.copy(b.curve.getPointAt(t));ring.quaternion.setFromUnitVectors(new V(0,0,1),b.curve.getTangentAt(t));const s=radAt(b,t)*1.3+.007;ring.scale.set(s,s,s)}
-  updDots();setBar()}
-// dots on the branch at every proper cut point; tap one to put the cut there
-function makeDots(){
-  const box=$('#dots');box.innerHTML='';dotPts=[];if(!sel||over||demo)return;
-  dotPts=cutPoints(sel);
-  for(const c of dotPts){const e=document.createElement('button');e.className='cdot';e.innerHTML='<i></i>';e.setAttribute('aria-label',CUTNAME[c.kind](sel));e.title=CUTNAME[c.kind](sel);
-    e.addEventListener('pointerdown',ev=>ev.stopPropagation());e.onclick=ev=>{ev.stopPropagation();if(!anim)setCut(c)};box.appendChild(e);c.el=e}}
-const _dv=new V();
-function updDots(){
-  const box=$('#dots');if(!dotPts.length||!sel){box.style.display='none';return}
-  box.style.display=anim?'none':'';if(anim)return;
-  const W=cv.clientWidth,H=cv.clientHeight,pr=t=>{_dv.copy(sel.curve.getPointAt(t));tree.localToWorld(_dv);_dv.project(cam);return{x:(_dv.x+1)/2*W,y:(1-_dv.y)/2*H,z:_dv.z}};
-  const a=pr(0),e=pr(1);let dx=e.x-a.x,dy=e.y-a.y;const dl=Math.hypot(dx,dy)||1;dx/=dl;dy/=dl;
-  let prev=null;for(const c of dotPts){const q=pr(c.t);if(prev){const al=(q.x-prev.x)*dx+(q.y-prev.y)*dy;if(al<30){q.x+=dx*(30-al);q.y+=dy*(30-al)}}prev=q;
-    c.sx=q.x;c.sy=q.y;c.el.style.transform=`translate(${q.x}px,${q.y}px)`;c.el.style.visibility=q.z>1?'hidden':'';c.el.classList.toggle('on',c===selCut)}}
-// where along the branch a touch landed
-function tAt(b,world){const lp=tree.worldToLocal(world.clone());let bt=0,bd=1e9;for(const{q,t} of sampC(b.curve).pts){const d=q.distanceToSquared(lp);if(d<bd){bd=d;bt=t}}return bt}
+  sel=b;selCut=b?bestCut(b):null;uFocus.value=b?1:0;
+  if(b)glow(b,true);
+  setBar()}
 let tt;
 function toast(title,msg,cls){const el=$('#toast');el.className='show '+(cls||'');el.querySelector('strong').textContent=title;el.querySelector('p').textContent=msg;clearTimeout(tt);tt=setTimeout(()=>el.className=cls||'',4200)}
 const falling=[];
@@ -1288,7 +1220,7 @@ const BOT={easy:{name:'Easy',acc:.5,oops:.15},medium:{name:'Medium',acc:.75,oops
 // score one cut for any player, without visuals
 function applyCut(p,b,cp){
   cp=cp||bestCut(b);
-  const t=judge(b,cp);let pts=t.pts,cls=t.good?'good':t.soft?'ok':'bad',notes=[];
+  const t=rate(b);let pts=t.pts,cls=t.good?'good':t.soft?'ok':'bad',notes=[];
   if(SHAPE.includes(b.type)&&b.req&&leftFaults(p).some(f=>SAN.includes(f.type))){pts-=3;cls='ok';notes.push('−3: clean first: suckers, dead, damaged and diseased wood.')}
   if(p.dirty){pts-=4;if(cls=='good')cls='ok';notes.push('−4: the blades still carried olive knot from your last cut, so this wound is infected. Disinfect after cutting diseased wood.');(p.spread||(p.spread=[])).push({id:b.id,t:cp.t})}
   plan(p,b,cp);if(b.type=='knot')p.dirty=true;
@@ -1310,8 +1242,7 @@ function botMove(p){
   else if(Math.random()<.45)b=pickOne(left);
   else b=pickOne(live.filter(x=>['lateral','shoot','feather'].includes(x.type)||FAULTS.includes(x.type)&&!x.req))||pickOne(left);
   if(p.dirty&&Math.random()<lv.acc)p.dirty=false;
-  const ps=cutPoints(b),cp=FAULTS.includes(b.type)&&Math.random()<lv.acc?bestCut(b):Math.random()<.5?ps.find(c=>c.kind=='collar'||c.kind=='base'):Math.random()<.5?pickOne(ps):{t:Math.min(.95,b.tc+.08+Math.random()*.5),kind:'stub'};
-  applyCut(p,b,cp);
+  applyCut(p,b,bestCut(b));
   if(!leftFaults(p).length)p.done=true;
 }
 const botsRound=()=>players.forEach(q=>{if(q.bot)botMove(q)});
@@ -1319,7 +1250,7 @@ function finishBots(){for(let g=0;g<200&&players.some(q=>q.bot&&!q.done);g++)bot
 const otherHumans=()=>players.some((q,i)=>i!=ci&&!q.bot&&!q.done);
 function endGame(delay){chips();setBar();finishBots();setTimeout(results,delay)}
 function cut(){
-  if(!sel||!selCut||locked||over||anim)return;
+  if(!sel||locked||over||anim)return;
   const b=sel,p=P(),cp=selCut;
   animateCut(b,()=>{
     select(null);drop(b,cp.t);
@@ -1344,7 +1275,7 @@ function hint(){
   const b=f[Math.floor(Math.random()*f.length)];p.score-=3;chips();
   const sp=b.curve.getPointAt(.5),target=-Math.atan2(sp.x,sp.z);
   spin={from:world.rotation.y,to:world.rotation.y+(((target-world.rotation.y)%TAU)+3*Math.PI)%TAU-Math.PI,t:0};
-  select(b,bestCut(b));toast('−3 · Look at this one','The yellow line shows where a pruner would cut it.','ok');
+  select(b);toast('−3 · Look at this one','Is it a problem? You decide whether to cut.','ok');
 }
 function setBar(){
   if(!players.length)return;
@@ -1356,9 +1287,9 @@ function setBar(){
   $('#hint').hidden=$('#fin').hidden=over;
   if(over){cut.textContent='Results';cut.disabled=false;$('#info').textContent='Turn the tree to inspect the result.';return}
   if(locked){cut.textContent='Next pruner';cut.disabled=false;$('#info').textContent='Cut made. Pass the device on.';return}
-  cut.textContent='Cut';cut.disabled=!sel||!selCut||!!anim;
+  cut.textContent='Cut';cut.disabled=!sel||!!anim;
   if(anim)return;
-  $('#info').innerHTML=sel?(selCut?`<b>${CUTNAME[selCut.kind](sel)}</b> · takes ${fpct(cutLeaves(sel,selCut.t))} of the foliage · ${TOOLS[toolR(radAt(sel,selCut.t))].name}`:'<b>Where will you cut?</b> Tap a dot, or a spot on the branch'):`Tap a branch to select it · ${Math.round(removedFrac(p)*100)}% of the foliage removed so far`;
+  $('#info').innerHTML=sel?`<b>Branch selected</b> · takes ${fpct(cutLeaves(sel,selCut.t))} of the foliage · ${TOOLS[toolR(radAt(sel,selCut.t))].name} · tap empty space to see the whole tree`:`Tap a branch to select it · ${Math.round(removedFrac(p)*100)}% of the foliage removed so far`;
 }
 function chips(){
   $('#chips').innerHTML=players.map((p,i)=>`<div class="chip ${i==ci&&!over?'on':''} ${p.done?'done':''}"><b></b><span class="sc">${p.score}</span><div class="dots">${p.log.map(l=>`<i class="${l.cls}"></i>`).join('')}</div></div>`).join('');
@@ -1384,7 +1315,7 @@ function start(sameTree){
   players=names.map(name=>({name,removed:new Set(),cut:new Map(),spread:[],dirty:false,score:0,log:[],done:false}));
   if(botLvl!='off')players.push({name:`Computer · ${BOT[botLvl].name}`,bot:botLvl,removed:new Set(),cut:new Map(),spread:[],dirty:false,score:0,log:[],done:false});
   try{localStorage.setItem('olive-bot',botLvl)}catch(e){}
-  ci=0;over=false;locked=false;viewing=null;sel=null;ring.visible=false;
+  ci=0;over=false;locked=false;viewing=null;sel=null;uFocus.value=0;
   applyVis(P());chips();setBar();
   ['#setup','#results','#pass'].forEach(s=>$(s).hidden=true);
 }
@@ -1418,8 +1349,8 @@ $('#hint').onclick=hint;
 $('#clean').onclick=()=>{const p=P();if(!p||!p.dirty||anim)return;p.dirty=false;toast('Tools disinfected','Blades wiped with alcohol or a bleach solution, so olive knot bacteria don’t ride into the next cut.','good');setBar()};
 // ---------- perfect pruning demo ----------
 const HOW={
-  broken:['Broken branch','Split and hanging, with dry leaves past the break. Torn wood heals badly and rot gets in. Cut back below the break into sound wood, just above a healthy side shoot that will take over, or at the collar if there is none.'],
-  knot:['Olive knot','The knobbly brown lumps are galls of olive knot, a bacterial disease. Cut well below the lowest gall, at a side shoot or at the collar. Then disinfect the blades before the next cut, or the bacteria ride into every new wound.'],
+  broken:['Broken branch','Split and hanging, with dry leaves past the break. Torn wood heals badly and rot gets in. Remove it just outside the collar, in sound wood.'],
+  knot:['Olive knot','The knobbly brown lumps are galls of olive knot, a bacterial disease. Remove the branch at the collar, well clear of the galls. Then disinfect the blades before the next cut, or the bacteria ride into every new wound.'],
   borer:['Borer damage','Small round holes with sawdust beside them: beetle or moth larvae are tunnelling in this weak, yellowing branch. Remove it at the collar and carry it out of the grove so the insects don’t breed in the prunings.'],
   sooty:['Sooty mould','The black coating is mould growing on honeydew from scale insects, which thrive in dense, still shade. Remove the worst shoots at the collar and open the crown so air and light reach in.'],
   sucker:['Sucker at the base','Suckers sprout from the roots and the trunk base. They steal water and vigour from the crown and never fruit. Cut them flush with the trunk or root, leaving no stub, or they sprout again. They come first because they are the easiest win.'],
@@ -1433,8 +1364,8 @@ const HOW={
   tired:['Tired old limb','Grey, sparse and carrying almost nothing. Old olives are renewed one limb at a time: this limb comes off at its base, and a vigorous young shoot from near the cut is trained to replace it. It is a big cut on purpose.'],
   rival:['Rival shoot',K=>K.form=='leader'?'A second vertical stem competing with the leader. A hedgerow tree is built on one leader, so remove the rival at its base while it is young.':'A strong vertical shoot from the middle of the young tree. It competes with the limbs you are training and fills the open centre. Remove it at its base.'],
   toohigh:['Over the height limit','This shoot rises above the top line, about 3.4 m. The over-the-row harvester can\u2019t reach olives up there and the top shades the hedge. Cut it back to the leader.'],
-  alley:['Into the alley','It sticks out across the row, past the pale line about 0.8 m from the trunk. The harvester would break it and it shades the next row. Shorten it back to a healthy side shoot inside the line, so it keeps its fruiting wood.'],
-  neighbor:['Reaching for the neighbour','This branch reaches past the pale ring, halfway to the next tree 6 m away. Crowns that overlap shade each other. Shorten it back to a healthy side shoot inside the ring.'],
+  alley:['Into the alley','It sticks out across the row, past the pale line about 0.8 m from the trunk. The harvester would break it and it shades the next row. Remove it at the leader.'],
+  neighbor:['Reaching for the neighbour','This branch reaches past the pale ring, halfway to the next tree 6 m away. Crowns that overlap shade each other. Cut it back to where it leaves the limb.'],
   shape:['Stray shoot','A long whippy shoot sticking out of the crown outline. On an ornamental tree, take it out at its base so the outline stays neat without making the crown bushy.']
 };
 let demo=null,demoT=null;
@@ -1460,9 +1391,9 @@ function showStep(){
   if(st.k=='intro'){limbGlow(true);homeView();step='Before cutting';title='Read the tree first';
     text=`${K.ageLine}. ${K.goal} Green ${K.newp?'is the stem':K.form=='leader'?'is the leader':'limbs are the structure'}: ${K.newp||K.form=='leader'?'it stays':'they stay'}. Clean first (suckers and dead wood), then shape. ${cuts.length} cuts in all.`}
   else if(st.k=='cut'){const b=st.b,h=HOW[b.type],same=cuts.filter(s=>s.b.type==b.type),k=same.indexOf(st)+1;
-    const cp=bestCut(b);select(b,cp);focusOn(b);step=`Cut ${demo.i} of ${n} · ${SAN.includes(b.type)?'cleaning':'shaping'}`;
+    const cp=bestCut(b);select(b);focusOn(b);step=`Cut ${demo.i} of ${n} · ${SAN.includes(b.type)?'cleaning':'shaping'}`;
     const ht=typeof h[1]=='function'?h[1](K):h[1];
-    title=`${h[0]}${same.length>1?` (${k} of ${same.length})`:''}`;text=(k==1?ht:`Another one. ${ht.split('. ').slice(-1)[0]}`)+` Cut: ${CUTNAME[cp.kind](b).toLowerCase()}, at the yellow line. It takes ${fpct(cutLeaves(b,cp.t))} of the foliage. Tool: ${TOOLS[toolR(radAt(b,cp.t))].name}, ${TOOLS[toolR(radAt(b,cp.t))].what}.`}
+    title=`${h[0]}${same.length>1?` (${k} of ${same.length})`:''}`;text=(k==1?ht:`Another one. ${ht.split('. ').slice(-1)[0]}`)+` It takes ${fpct(cutLeaves(b,cp.t))} of the foliage. Tool: ${TOOLS[toolR(radAt(b,cp.t))].name}, ${TOOLS[toolR(radAt(b,cp.t))].what}.`}
   else{homeView();const fr=Math.round(cuts.reduce((s,c)=>s+sub(c.b),0)/TOTAL*100);step='Done';title='A perfectly pruned olive';
     text=`${cuts.length} cuts, ${fr}% of the foliage removed, every fault gone and every healthy shoot kept: ${cuts.reduce((s,c)=>s+rate(c.b).pts,0)} points by the book. ${K.newp?'Almost nothing came off: a new tree needs its leaves.':K.purpose=='orn'?'The outline is clean and open to light.':'The crown is open to light, the structure carries the weight, and the energy goes into olives.'}${K.oneSide?' The unmarked side waits for next year.':''} Light pruning every year beats a hard cut every five.`}
   $('#dStep').textContent=step;$('#dTitle').textContent=title;$('#dText').textContent=text;$('#dText').scrollTop=0;
@@ -1521,17 +1452,10 @@ function pick(e){
   if(over||locked||anim||!players.length)return;
   const r=cv.getBoundingClientRect();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
-  const cs=P().cut||NOCUT;
-  // skip anything hidden beyond an earlier cut on the same branch
-  const h=ray.intersectObjects(pickList,false).find(i=>{const b=owner.get(i.object);return b&&!(cs.has(b.id)&&tAt(b,i.point)>cs.get(b.id))});
-  if(h){const b=owner.get(h.object),ex=e.clientX-r.left,ey=e.clientY-r.top;
-    if(b!==sel)select(b,null);updDots();
-    let best=null,bd=26;for(const c of dotPts){const d=Math.hypot(c.sx-ex,c.sy-ey);if(d<bd){bd=d;best=c}}
-    if(best)return setCut(best);
-    if(h.object.material!==proxyMat)return; // touched leaves: the branch is chosen, the cut is not placed yet
-    const t=tAt(b,h.point);
-    setCut(t<=b.tc+.02?dotPts.find(c=>c.kind=='collar'||c.kind=='base'):{t:Math.min(.97,t),kind:'stub'})}
-  else{const t=ray.intersectObjects(tree.children[0].children.filter(o=>o.isMesh),false)[0];if(t)toast('That’s the trunk','Leave it be. Pick a branch.','ok');select(null)}
+  // the selected branch wins a tap even when see-through branches lie in front of it
+  const hs=ray.intersectObjects(pickList,false),h=hs.find(i=>owner.get(i.object)===sel)||hs[0];
+  if(h){const b=owner.get(h.object);select(b===sel?null:b)}
+  else{const t=ray.intersectObjects(tree.children[0].children.filter(o=>o.isMesh),false)[0];if(t&&!sel)toast('That’s the trunk','Leave it be. Pick a branch.','ok');select(null)}
 }
 addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const kk=e.key.toLowerCase();if(kk=='w')pan(0,40);if(kk=='s')pan(0,-40);if(kk=='a')pan(40,0);if(kk=='d')pan(-40,0);
   if(e.key=='ArrowUp'){elevGoal=null;elev=Math.min(ELMAX,elev+.12)}if(e.key=='ArrowDown'){elevGoal=null;elev=Math.max(ELMIN,elev-.12)}if(e.key=='ArrowLeft')vel=-.06;if(e.key=='ArrowRight')vel=.06});
@@ -1558,13 +1482,11 @@ function loop(now){
   zoomCur+=(zoomGoal-zoomCur)*Math.min(1,.15*dt);tgtCur.lerp(tgtGoal,Math.min(1,.1*dt));
   const cd=camD*zoomCur;cam.position.set(tgtCur.x,tgtCur.y+Math.sin(elev)*cd,tgtCur.z+Math.cos(elev)*cd);cam.up.set(0,1,0);cam.lookAt(tgtCur);
   const below=cam.position.y<.25;for(const m of groundSet)m.visible=!below;if(soil)soil.visible=!below;
-  if(sel)ring.material.color.setHSL(.13,.9,.5+.15*Math.sin(now/180));
   for(let i=falling.length-1;i>=0;i--){const f=falling[i];f.life+=dt;
     if(reduce||f.life>70||f.o.position.y<-.5){tree.remove(f.o);f.o.traverse(o=>{if(o.userData.tmp)o.geometry.dispose()});falling.splice(i,1);continue}
     f.v.y-=.0035*dt;f.o.position.addScaledVector(f.v,dt);f.o.rotateOnAxis(f.ax,.02*dt)}
   if(shadowDirty||anim&&frameN%3==0){ren.shadowMap.needsUpdate=true;shadowDirty=false;lastRot=world.rotation.y}
   else if(world.rotation.y!==lastRot){world.updateMatrixWorld();sun.shadow.updateMatrices(sun);lastRot=world.rotation.y}
-  if(dotPts.length)updDots();
   ren.render(scene,cam);perf(now);requestAnimationFrame(loop);
 }
 build(seed,spec);resize();$('#load').remove();requestAnimationFrame(loop);
