@@ -618,9 +618,9 @@ const HI=new Map();
 // The tree is drawn as three batched meshes (bark, leaves, olives). Each vertex carries its branch number;
 // a one-row texture says per branch whether it is still there (r), highlighted (g) and see-through (b).
 const visTex={value:null},visW={value:1};let visData=new Uint8Array(4),shadowDirty=true;
-// while a branch is selected, everything else turns see-through and greyed, so the selected branch stands out
-const DIMCUT=c=>`if(uFocus>.5&&vFoc<.5){vec2 fc=mod(floor(gl_FragCoord.xy),2.);if(${c})discard;}`;
-const DIMCOL='if(uFocus>.5&&vFoc<.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11))*.7+.2),.6);';
+// while a branch is selected, everything else turns dark and grey, so the selected branch stands out
+const DIMCUT=c=>'';
+const DIMCOL='if(uFocus>.5&&vFoc<.5)gl_FragColor.rgb=vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11)))*.45;';
 function focusify(m){m.onBeforeCompile=s=>{s.uniforms.uFocus=uFocus;
   s.fragmentShader='uniform float uFocus;\n'+s.fragmentShader.replace('void main() {','void main() {\nfloat vFoc=0.;\n'+DIMCUT('fc.x==fc.y')).replace('#include <dithering_fragment>','#include <dithering_fragment>\n'+DIMCOL)};
   m.customProgramCacheKey=()=>'olivefocus';return m}
