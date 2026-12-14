@@ -379,12 +379,13 @@ const HORIZON=0xdfe3dc;
 scene.fog=new THREE.Fog(C(HORIZON),22,85);
 const cam=new THREE.PerspectiveCamera(36,1,.1,300);
 scene.add(new THREE.HemisphereLight(C(0xdbe8f7),C(0x6e5c45),1.25));scene.add(new THREE.AmbientLight(0xffffff,.25));
-const fill=new THREE.DirectionalLight(C(0xbcd2ff),.35);fill.position.set(-6,4,-5);scene.add(fill);
+const fill=new THREE.DirectionalLight(C(0xbcd2ff),.35);fill.position.set(-6,4,-5);
 const sun=new THREE.DirectionalLight(C(0xfff1d8),2.3);
 sun.position.set(6,11,5); sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-.0004; sun.shadow.normalBias=.02;
-scene.add(sun);
 const world=new THREE.Group(); scene.add(world);
+// the sun turns with the tree (as if walking round it), so turning never has to redraw the shadows
+world.add(sun);world.add(fill);
 const timeU={value:0},groundSet=[];
 const EL0=.15,ELMIN=-1.2,ELMAX=1.42;let elev=EL0,elevGoal=null,zoomGoal=1,zoomCur=1,camD=10;const tgtGoal=new V(),tgtCur=new V();
 let tree=null, rand=Math.random;
@@ -522,7 +523,7 @@ function cardGeo(cards,center,rad=0){
 // ---------- the grove around the tree (built once) ----------
 {
   const sky=new THREE.Mesh(new THREE.SphereGeometry(200,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,
-    uniforms:{sd:{value:sun.position.clone().normalize()},top:{value:C(0x3d7cc9)},hor:{value:C(HORIZON)},gr:{value:C(0xa99266)}},
+    uniforms:{sd:{value:sun.position.clone().normalize()},top:{value:C(0x3d7cc9)},hor:{value:C(HORIZON)},gr:{value:C(0x5c4c37)}},
     vertexShader:'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`varying vec3 vP;uniform vec3 sd,top,hor,gr;void main(){vec3 d=normalize(vP);float h=d.y;
       vec3 c=h>0.?mix(hor,top,pow(h,.55)):mix(hor,gr,min(-h*6.,1.));
@@ -543,18 +544,24 @@ function cardGeo(cards,center,rad=0){
   world.add(new THREE.Mesh(hg,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
   // the rest of the grove is built per system: spacing, rows, and the size of the trees for this age
   let grove=null,groveKey='';
+  // background trees dissolve when the camera is right next to them, so a neighbouring row never blocks the view
+  const nearFade=m=>{const prev=m.onBeforeCompile;m.onBeforeCompile=(sh,r)=>{if(prev)prev(sh,r);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');
+    sh.uniforms.camP={value:cam.position};
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;\nuniform vec3 camP;').replace('void main() {','void main() {\n  float cdist=distance(vWp,camP);if(cdist<3.5){float th=clamp((cdist-1.)/2.5,0.,1.);if(fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)>th)discard;}')};
+    m.customProgramCacheKey=()=>'nearFade'+m.type+(m.transparent?'t':'');return m};
   const ghostLeaf=leafMat();Object.assign(ghostLeaf,{transparent:true,opacity:.32,depthWrite:false});
   const ghostBark=barkMat(0xcfc3b4);Object.assign(ghostBark,{transparent:true,opacity:.32,depthWrite:false});
-  const solidBark=barkMat(0xcfc3b4),solidLeaf=leafMat();
-  function bgTree(px,pz,s,hedge,young,T,Cs){
+  const solidBark=new THREE.MeshLambertMaterial({map:barkTex,color:C(0xcfc3b4)}),solidLeaf=new THREE.MeshLambertMaterial({map:leafTex,alphaTest:.5,vertexColors:true});[ghostLeaf,ghostBark,solidBark,solidLeaf].forEach(nearFade);
+  function bgTree(px,pz,s,hedge,young,T,Cs,far){const lod=far?(hedge?.25:.45):1,big=far?(hedge?1.8:1.45):1;
     const base=new V(px,-.1,pz);
     if(young){// a staked sapling
       const c=grow(base,new V(0,1,0),.6*s+.1,0,.05,3);T.push(tube(c,.012,.008,{segs:3,rad:5}));
       const top=c.getPointAt(1);for(let k=0;k<4;k++)Cs.push({q:top.clone().add(new V((rand()-.5)*.1,-k*.08,(rand()-.5)*.1)),d:new V(rand()-.5,1,rand()-.5).normalize(),s:.16+s*.1,tint:C(0xffffff)});return}
     if(hedge){
       const h=s,c=grow(base,new V(0,1,0),.5+h*1.4,0,.04,4);T.push(tube(c,.05+.05*h,.02,{segs:5,rad:6,flute:.05}));
-      for(let k=0;k<Math.round(10+16*h);k++){const y=.55+rand()*(h*2.6),w=(1-.45*(y-.5)/(h*2.6+.01));
-        Cs.push({q:new V(px+(rand()-.5)*1.7*w,y,pz+(rand()-.5)*1.1*w*Math.min(1,h+.3)),d:new V(rand()-.5,.6,rand()-.5).normalize(),s:.55+.3*rand(),tint:C(0xffffff).lerp(C(0xc8d0b0),rand()).multiplyScalar(.75+.25*rand())})}
+      for(let k=0;k<Math.round((10+16*h)*lod);k++){const y=.55+rand()*(h*2.6),w=(1-.45*(y-.5)/(h*2.6+.01));
+        Cs.push({q:new V(px+(rand()-.5)*1.7*w,y,pz+(rand()-.5)*1.1*w*Math.min(1,h+.3)),d:new V(rand()-.5,.6,rand()-.5).normalize(),s:(.55+.3*rand())*big,tint:C(0xffffff).lerp(C(0xc8d0b0),rand()).multiplyScalar(.75+.25*rand())})}
       return}
     const tc=grow(base,new V((rand()-.5)*.3,1,(rand()-.5)*.3),.9*s,0,.2,4),top=tc.getPointAt(1);
     T.push(tube(tc,.16*s,.11*s,{segs:5,rad:7,flute:.15,lobes:3,twist:.8,flare:.4}));
@@ -564,9 +571,9 @@ function cardGeo(cards,center,rad=0){
       const lc=grow(top.clone().add(new V(0,-.05,0)),out.clone().add(new V(0,1.1,0)),(.8+rand()*.3)*s,.03,.2,4);
       T.push(tube(lc,.08*s,.02*s,{segs:5,rad:6}));
       const bc=lc.getPointAt(.75),rr=s*(.62+rand()*.2);
-      for(let k=0;k<22;k++){const dir=rv().normalize();const q=bc.clone().add(dir.clone().multiplyScalar(rr*Math.cbrt(rand())).multiply(new V(1,.75,1)));
+      for(let k=0;k<Math.round(22*lod);k++){const dir=rv().normalize();const q=bc.clone().add(dir.clone().multiplyScalar(rr*Math.cbrt(rand())).multiply(new V(1,.75,1)));
         const dd=q.clone().sub(bc).normalize().add(new V(0,.4,0)).normalize();
-        Cs.push({q,d:dd,s:s*(.7+rand()*.35),tint:C(0xffffff).lerp(C(0xc8d0b0),rand()).multiplyScalar(.75+.25*Math.min(1,q.distanceTo(bc)/rr))})}}
+        Cs.push({q,d:dd,s:s*(.7+rand()*.35)*big,tint:C(0xffffff).lerp(C(0xc8d0b0),rand()).multiplyScalar(.75+.25*Math.min(1,q.distanceTo(bc)/rr))})}}
   }
   function groveFor(k){
     const key=k.sys+k.age;if(key==groveKey)return;groveKey=key;
@@ -574,7 +581,7 @@ function cardGeo(cards,center,rad=0){
     grove=new THREE.Group();world.add(grove);
     const keep=rand;rand=mk(11);
     const s={newp:.3,training:.45,first:.8,full:1.1,ancient:1.4}[k.age]*(k.sys=='intensive'?.9:1),young=k.age=='newp',hedge=k.sys=='hedge';
-    const near={T:[],C:[]},far={T:[],C:[]},put=(x,z,sz)=>{const d=Math.hypot(x,z),o=(hedge?Math.abs(z)<1&&Math.abs(x)<4||Math.abs(z)<5&&Math.abs(x)<6:d<12)?near:far;bgTree(x,z,sz,hedge,young,o.T,o.C)};
+    const near={T:[],C:[]},far={T:[],C:[]},put=(x,z,sz)=>{const d=Math.hypot(x,z),o=(hedge?Math.abs(z)<1&&Math.abs(x)<4||Math.abs(z)<5&&Math.abs(x)<6:d<12)?near:far;bgTree(x,z,sz,hedge,young,o.T,o.C,d>22)};
     if(k.sys=='garden'){for(let i=0;i<34;i++){const a=rand()*TAU,r=24+rand()*28;put(Math.cos(a)*r,Math.sin(a)*r,.9+rand()*.6)}}
     else if(hedge){const hs={newp:0,training:.45,first:.8,full:1}[k.age];
       for(let z=-36;z<=36;z+=4)for(let x=-42;x<=42;x+=1.5){if(!z&&Math.abs(x)<.1||!z&&Math.abs(x)>3.1&&Math.abs(x)<13)continue;const d=Math.hypot(x,z);if(d>46)continue;put(x+(rand()-.5)*.15,z,hs*(.92+rand()*.16))}}
@@ -587,7 +594,7 @@ function cardGeo(cards,center,rad=0){
   }
   // grass tufts and stones
   const gc=[];for(let i=0;i<700;i++){const a=rand()*TAU,r=3.5+rand()*rand()*40;gc.push({q:new V(Math.cos(a)*r,-.02,Math.sin(a)*r),d:UP.clone(),s:.14+rand()*.2,tint:C(0xd8d0c0).lerp(C(0x8a7c60),rand())})}
-  const gm=new THREE.Mesh(cardGeo(gc,new V(0,-10,0)),windify(new THREE.MeshStandardMaterial({map:grassTex,alphaTest:.5,vertexColors:true,roughness:1}),.02));
+  const gm=new THREE.Mesh(cardGeo(gc,new V(0,-10,0)),windify(new THREE.MeshLambertMaterial({map:grassTex,alphaTest:.5,vertexColors:true}),.02));
   world.add(gm);groundSet.push(gm);
   const st=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.12,1),new THREE.MeshStandardMaterial({color:C(0x645d50),roughness:.95}),90);
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
@@ -819,6 +826,8 @@ function build(seed,sp){
   const sideDir=isL?new V(0,0,1):new V(Math.cos(a0+1),0,Math.sin(a0+1));
   for(const b of branches){const m=b.curve.getPointAt(.5);b.side=m.x*sideDir.x+m.z*sideDir.z;b.req=!K.oneSide||SAN.includes(b.type)||b.side>0}
   buildBatches();
+  // work out wood samples in a quiet moment, so the first cut starts at once
+  setTimeout(()=>{for(const x of branches)sampC(x.curve);for(const w of trunkWood)if(w.c)sampC(w.c)},400);
   TOTAL=sub(trunk);
   const req=branches.filter(b=>FAULTS.includes(b.type)&&b.req);
   LIMIT=Math.max(K.limit,req.reduce((s,b)=>s+sub(b),0)/TOTAL+.05);MAXC=req.length+6;renderRules();
@@ -1014,14 +1023,18 @@ function animateCut(b,onCut,restore,onDone){
   anim={t:0,ghosted,hits:best.hits,b,kind,rig,set,blade,X,p,r:b.r0,act,app:.65,ret:.55,onCut,onDone,cutDone:false,saved,restore,dust};
   $('#info').innerHTML=`Cutting with <b>${TOOLS[kind].name}</b> · ${TOOLS[kind].what}`;setBar();
 }
+// points along a curve, worked out once and kept (curves never change once grown)
+const SAMP=new WeakMap();
+function sampC(c){let s=SAMP.get(c);if(!s){const L=c.getLength(),n=Math.max(2,Math.ceil(L/.035)),pts=[];
+  for(let i=0;i<=n;i++){const t=i/n;pts.push({q:c.getPointAt(t),t})}s={L,pts,p0:pts[0].q};SAMP.set(c,s)}return s}
 // wood near the cut, as points with radii, in the tree's frame
 function woodNear(p,R,b){
   const out=[],vis=x=>{for(let y=x;y;y=y.parent)if(!y.group.visible)return false;return true};
   const sub=new Set();(function walk(x){sub.add(x.id);x.children.forEach(walk)})(b);
-  const add=(c,r0,r1,own)=>{const L=c.getLength();if(!L)return;const n=Math.max(2,Math.ceil(L/.035));
-    for(let i=0;i<=n;i++){const t=i/n,q=c.getPointAt(t),r=r0+(r1-r0)*t;if(q.distanceTo(p)<R+r)out.push({q,r,own})}};
+  const add=(c,r0,r1,own)=>{const S=sampC(c);if(!S.L)return;
+    for(const{q,t} of S.pts){const r=r0+(r1-r0)*t;if(q.distanceTo(p)<R+r)out.push({q,r,own})}};
   for(const x of branches){if(x.type=='trunk'||!vis(x))continue;
-    const bb=x.curve.getPointAt(0);if(bb.distanceTo(p)>R+x.curve.getLength()+.1)continue;
+    const S=sampC(x.curve);if(S.p0.distanceTo(p)>R+S.L+.1)continue;
     add(x.curve,Math.max(x.r0,.004),Math.max(x.r1,.003),sub.has(x.id))}
   for(const w of trunkWood){if(w.c)add(w.c,w.r0,w.r1,false);else if(w.p.distanceTo(p)<R+w.r)out.push({q:w.p,r:w.r,own:false})}
   return out;
@@ -1041,10 +1054,16 @@ function placeTool(b,p,Z,rig,kind,set,blade,tilt,prefX,c,eye){
   const R=kind=='lop'?1.2:kind=='saw'?.8:.45,wood=woodNear(p,R,b),clear=b.r0*1.6+.035;
   const e1=new V(Z.y,-Z.x,0).lengthSq()>1e-4?new V(Z.y,-Z.x,0).normalize():new V(0,Z.z,-Z.y).normalize(),e2=new V().crossVectors(Z,e1);
   const thick=[],sg=new THREE.Line3(eye,p),cp=new V(),own=new Set();(function wk(x){own.add(x);x.children.forEach(wk)})(b);
-  const addT=(cv,r0,r1,o)=>{const L=cv.getLength(),n=Math.max(2,Math.ceil(L/.04));for(let i=0;i<=n;i++){const t=i/n,qq=cv.getPointAt(t),r=r0+(r1-r0)*t;
+  const addT=(cv,r0,r1,o)=>{for(const{q:qq,t} of sampC(cv).pts){const r=r0+(r1-r0)*t;
     if(o&&qq.distanceTo(p)<b.r0*3)continue;sg.closestPointToPoint(qq,true,cp);if(cp.distanceTo(qq)<r+.45)thick.push({q:qq,r})}};
   for(const x of branches){if(x.type=='trunk'||x.r0<.015)continue;let vis=true;for(let y=x;y;y=y.parent)if(!y.group.visible)vis=false;if(vis)addT(x.curve,x.r0,Math.max(x.r1,.01),own.has(x))}
   for(const tw of trunkWood){if(tw.c)addT(tw.c,tw.r0,tw.r1,false);else thick.push({q:tw.p,r:tw.r})}
+  // wood in a grid of small cells, so each tool point checks only the wood around it
+  const GH=.08,grid=new Map(),big=[],gk=(a,b,c)=>((a+600)*1200+(b+600))*1200+(c+600);
+  for(const d of wood){const rr=d.r+.006;if(rr>.12){big.push(d);continue}
+    for(let ix=Math.floor((d.q.x-rr)/GH);ix<=Math.floor((d.q.x+rr)/GH);ix++)for(let iy=Math.floor((d.q.y-rr)/GH);iy<=Math.floor((d.q.y+rr)/GH);iy++)for(let iz=Math.floor((d.q.z-rr)/GH);iz<=Math.floor((d.q.z+rr)/GH);iz++){
+      const k=gk(ix,iy,iz);let a=grid.get(k);if(!a)grid.set(k,a=[]);a.push(d)}}
+  const near=v=>grid.get(gk(Math.floor(v.x/GH),Math.floor(v.y/GH),Math.floor(v.z/GH)));
   let best=null;const m=new THREE.Matrix4(),q=new THREE.Quaternion(),tq=new THREE.Quaternion().setFromAxisAngle(new V(1,0,0),tilt),w=new V();
   for(let k=0;k<24;k++)for(const flip of [0,1]){
     const ph=k/24*TAU,X=e1.clone().multiplyScalar(Math.cos(ph)).addScaledVector(e2,Math.sin(ph)),Zc=flip?Z.clone().negate():Z.clone(),Y=new V().crossVectors(Zc,X);
@@ -1052,9 +1071,12 @@ function placeTool(b,p,Z,rig,kind,set,blade,tilt,prefX,c,eye){
     let hits=0,low=0;
     const test=(pts,off)=>{for(const s0 of pts){w.copy(s0);if(off)w.add(off);w.applyQuaternion(q).add(p);
       if(w.y<.01)low++;
-      for(const d of wood){const dd=w.distanceToSquared(d.q),rr=d.r+.006;if(dd>=rr*rr)continue;
-        // the blade has to pass through the branch being cut, and touches wood right at the cut
-        if(d.q.distanceTo(p)<clear)continue;if(d.own&&Math.abs(d.q.clone().sub(p).dot(Z))<b.r0+.04)continue;hits++;break}}};
+      const cell=near(w);
+      for(const list of [cell,big]){if(!list)continue;let hit=false;
+        for(const d of list){const dd=w.distanceToSquared(d.q),rr=d.r+.006;if(dd>=rr*rr)continue;
+          // the blade has to pass through the branch being cut, and touches wood right at the cut
+          if(d.q.distanceTo(p)<clear)continue;if(d.own&&Math.abs(d.q.clone().sub(p).dot(Z))<b.r0+.04)continue;hit=true;break}
+        if(hit){hits++;break}}}};
     for(const ps of poses){test(ps,null);if(appr)test(ps,appr.clone().multiplyScalar(.5))}
     // can the viewer see the hand and tool, or does a limb hide them?
     let hid=0;const seg=new THREE.Line3(eye,new V()),cl=new V();
@@ -1112,7 +1134,7 @@ function toast(title,msg,cls){const el=$('#toast');el.className='show '+(cls||''
 const falling=[];
 function drop(b){
   const pivot=new THREE.Group(),c=b.group.clone(),p=b.curve.getPointAt(0);
-  c.visible=true;c.traverse(o=>{if(o.isMesh)o.visible=o.material!==proxyMat});c.position.copy(p).multiplyScalar(-1);pivot.position.copy(p);pivot.add(c);tree.add(pivot);
+  c.visible=true;c.traverse(o=>{if(o.isMesh){o.visible=o.material!==proxyMat;o.castShadow=false}});c.position.copy(p).multiplyScalar(-1);pivot.position.copy(p);pivot.add(c);tree.add(pivot);
   falling.push({o:pivot,v:new V((Math.random()-.5)*.02,.01,(Math.random()-.5)*.02),ax:new V(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize(),life:0});
 }
 const BOT={easy:{name:'Easy',acc:.5,oops:.15},medium:{name:'Medium',acc:.75,oops:.04},hard:{name:'Hard',acc:.93,oops:0}};
@@ -1355,14 +1377,15 @@ function computeD(){const tv=Math.tan(18*Math.PI/180);camD=Math.max((treeH*.5+.3
 function homeView(){zoomGoal=1;tgtGoal.set(0,treeH*.47,0);elevGoal=EL0}
 const ro=new ResizeObserver(resize);ro.observe(stage);ro.observe(document.querySelector('header'));
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let last=performance.now(),lastRot=NaN;
+let last=performance.now(),lastRot=NaN,frameN=0;
 // lower the resolution a step if frames are slow, so phones stay smooth
-const PRMAX=Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.75:2);let prNow=PRMAX,fT=[],lastP=0;
+const PRMAX=Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.75:2);let prNow=PRMAX,fT=[],lastP=0,lowQ=false;
 function perf(now){if(document.hidden)return;fT.push(now-lastP);lastP=now;if(fT.length<90)return;
   fT.sort((a,b)=>a-b);const med=fT[45];fT=[];
-  if(med>26&&prNow>1){prNow=Math.max(1,prNow-.25);ren.setPixelRatio(prNow);resize()}}
+  if(med>26&&prNow>1){prNow=Math.max(1,prNow-.25);ren.setPixelRatio(prNow);resize()}
+  else if(med>26&&!lowQ){lowQ=true;ren.shadowMap.type=THREE.PCFShadowMap;sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}shadowDirty=true}}
 function loop(now){
-  const dt=Math.min(50,now-last)/16.7;last=now;
+  const dt=Math.min(100,now-last)/16.7;last=now;frameN++;
   if(!reduce)timeU.value=now/1000;
   stepAnim(dt*16.7/1000);
   if(spin){spin.t=Math.min(1,spin.t+.04*dt);const k=1-(1-spin.t)**3;world.rotation.y=spin.from+(spin.to-spin.from)*k;if(spin.t>=1)spin=null}
@@ -1375,7 +1398,8 @@ function loop(now){
   for(let i=falling.length-1;i>=0;i--){const f=falling[i];f.life+=dt;
     if(reduce||f.life>70||f.o.position.y<-.5){tree.remove(f.o);falling.splice(i,1);continue}
     f.v.y-=.0035*dt;f.o.position.addScaledVector(f.v,dt);f.o.rotateOnAxis(f.ax,.02*dt)}
-  if(shadowDirty||world.rotation.y!==lastRot||anim||falling.length){ren.shadowMap.needsUpdate=true;shadowDirty=false;lastRot=world.rotation.y}
+  if(shadowDirty||anim&&frameN%3==0){ren.shadowMap.needsUpdate=true;shadowDirty=false;lastRot=world.rotation.y}
+  else if(world.rotation.y!==lastRot){world.updateMatrixWorld();sun.shadow.updateMatrices(sun);lastRot=world.rotation.y}
   ren.render(scene,cam);perf(now);requestAnimationFrame(loop);
 }
 build(seed,spec);resize();$('#load').remove();requestAnimationFrame(loop);
