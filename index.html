@@ -58,6 +58,8 @@ main{display:flex;flex-direction:column;height:calc(100svh - var(--hh,66px));min
 #load{position:absolute;inset:0;display:grid;place-items:center;font:400 22px 'Young Serif',serif;color:#1d2414}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;background:var(--olive)}
 #info{flex:1 1 220px;font-size:15px;color:#d6dcc4}
+.qc{display:flex;align-items:center;gap:6px;font-size:14px;color:#e9ecd9;cursor:pointer;min-height:36px;user-select:none}
+.qc input{width:18px;height:18px;accent-color:var(--sun);margin:0}
 #info b{color:var(--ink)}
 #cut{background:var(--sun);color:#1d2414;min-width:140px;font-size:17px}
 .ghost{background:var(--olive2);color:var(--ink)}
@@ -124,6 +126,7 @@ aside>p{margin:0 0 12px;color:#c7cdb5;font-size:15px}
     <div id="demo" hidden><div class="in"><small id="dStep"></small><div class="prog"><i id="dProg"></i></div><strong id="dTitle"></strong><p id="dText"></p><div class="bar2"><button id="dPrev">Back</button><button id="dAuto">Play</button><button id="dExit">Exit</button><button id="dNext">Next</button></div></div></div>
     <div class="bar">
       <div id="info">Loading the grove…</div>
+      <label class="qc" title="Cut straight away, without the hand and tool animation"><input type="checkbox" id="quick"> Quick cuts</label>
       <button id="hint" class="ghost">Hint −3</button>
       <button id="fin" class="ghost">Finish pruning</button>
       <button id="demoB" class="demoBtn" hidden>Perfect pruning demo</button>
@@ -367,8 +370,8 @@ const V=THREE.Vector3, UP=new V(0,1,0), TAU=Math.PI*2;
 const C=h=>new THREE.Color(h).convertSRGBToLinear();
 const cv=$('#cv'), stage=$('#stage');
 const ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});
-ren.setPixelRatio(Math.min(devicePixelRatio,2));
-ren.shadowMap.enabled=true; ren.shadowMap.type=THREE.PCFSoftShadowMap;
+ren.setPixelRatio(Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.75:2));
+ren.shadowMap.enabled=true; ren.shadowMap.type=THREE.PCFSoftShadowMap; ren.shadowMap.autoUpdate=false;
 ren.outputEncoding=THREE.sRGBEncoding;
 ren.toneMapping=THREE.ACESFilmicToneMapping;ren.toneMappingExposure=.95;
 const scene=new THREE.Scene();
@@ -566,6 +569,51 @@ let soil=null;
 // ---------- branches ----------
 const MATS={},barkM=c=>MATS[c]||(MATS[c]=barkMat(c)),LEAFM=leafMat(),LEAFGHOST=Object.assign(leafMat(),{transparent:true,opacity:.22,depthWrite:false}),OLIVEGHOST=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.3,transparent:true,opacity:.25,depthWrite:false}),OLIVEM=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.05});
 const HI=new Map();
+// The tree is drawn as three batched meshes (bark, leaves, olives). Each vertex carries its branch number;
+// a one-row texture says per branch whether it is still there (r), highlighted (g) and see-through (b).
+const visTex={value:null},visW={value:1};let visData=new Uint8Array(4),shadowDirty=true;
+function batchify(m,part,depth){
+  const prev=m.onBeforeCompile;
+  m.onBeforeCompile=(s,r)=>{if(prev)prev(s,r);s.uniforms.uVis=visTex;s.uniforms.uVisW=visW;
+    s.vertexShader='attribute float bid;uniform sampler2D uVis;uniform float uVisW;varying vec3 vGlow;varying float vGhost;\n'+s.vertexShader.replace('#include <project_vertex>',`vec4 vsx=texture2D(uVis,vec2((bid+.5)/uVisW,.5));transformed*=step(.5,vsx.r);
+      float gk=floor(vsx.g*255.+.5);vGlow=gk==1.?vec3(.29,.22,0.):${part==0?'gk==2.?vec3(.12,.33,.07):':''}vec3(0.);vGhost=vsx.b;
+      #include <project_vertex>`);
+    if(!depth){s.fragmentShader='varying vec3 vGlow;varying float vGhost;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow;');
+      if(part)s.fragmentShader=s.fragmentShader.replace('void main() {','void main() {\nif(vGhost>.5){vec2 fc=floor(mod(gl_FragCoord.xy,3.));if(fc.x+fc.y*3.>1.5)discard;}')}};
+  m.customProgramCacheKey=()=>'olivebatch'+part+(depth?'d':'');
+  return m}
+const BATCH={bark:batchify(Object.assign(barkMat(0xffffff),{vertexColors:true}),0),leaf:batchify(leafMat(),1),olive:batchify(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.05}),1)};
+const BDEPTH={solid:batchify(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),0,true),leaf:batchify(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:leafTex,alphaTest:.5}),1,true)};
+let batchMeshes=[];
+function batchGeo(items){
+  let nv=0,ni=0;for(const it of items){nv+=it.g.attributes.position.count;if(it.g.index)ni+=it.g.index.count}
+  const P=new Float32Array(nv*3),N=new Float32Array(nv*3),U=new Float32Array(nv*2),Cc=new Float32Array(nv*3),B=new Float32Array(nv),I=ni?new Uint32Array(ni):null;
+  let ov=0,oi=0;
+  for(const it of items){const g=it.g,n=g.attributes.position.count;
+    P.set(g.attributes.position.array,ov*3);N.set(g.attributes.normal.array,ov*3);if(g.attributes.uv)U.set(g.attributes.uv.array,ov*2);
+    if(g.attributes.color)Cc.set(g.attributes.color.array,ov*3);else{const c=it.tint;for(let i=0;i<n;i++){Cc[(ov+i)*3]=c.r;Cc[(ov+i)*3+1]=c.g;Cc[(ov+i)*3+2]=c.b}}
+    B.fill(it.bid,ov,ov+n);
+    if(I&&g.index){const ix=g.index.array;for(let i=0;i<ix.length;i++)I[oi+i]=ix[i]+ov;oi+=ix.length}
+    ov+=n}
+  const out=new THREE.BufferGeometry();
+  out.setAttribute('position',new THREE.BufferAttribute(P,3));out.setAttribute('normal',new THREE.BufferAttribute(N,3));out.setAttribute('uv',new THREE.BufferAttribute(U,2));
+  out.setAttribute('color',new THREE.BufferAttribute(Cc,3));out.setAttribute('bid',new THREE.BufferAttribute(B,1));if(I)out.setIndex(new THREE.BufferAttribute(I,1));
+  out.computeBoundingSphere();return out}
+function buildBatches(){
+  const parts={bark:[],leaf:[],olive:[]};
+  for(const b of branches){if(b.type=='trunk')continue;
+    if(b.bark)parts.bark.push({g:b.bark.geometry,bid:b.id,tint:C(b.barkTint||0xffffff)});
+    if(b.leafMesh)parts.leaf.push({g:b.leafMesh.geometry,bid:b.id});
+    if(b.oliveMesh)parts.olive.push({g:b.oliveMesh.geometry,bid:b.id})}
+  batchMeshes=[];
+  for(const k of ['bark','leaf','olive']){if(!parts[k].length)continue;
+    const m=new THREE.Mesh(batchGeo(parts[k]),BATCH[k]);m.castShadow=m.receiveShadow=true;m.customDepthMaterial=k=='leaf'?BDEPTH.leaf:BDEPTH.solid;m.frustumCulled=false;tree.add(m);batchMeshes.push(m)}
+  const W=Math.max(1,branches.length);visData=new Uint8Array(W*4);for(let i=0;i<W;i++)visData[i*4]=255;
+  const t=new THREE.DataTexture(visData,W,1,THREE.RGBAFormat);t.magFilter=t.minFilter=THREE.NearestFilter;t.needsUpdate=true;
+  if(visTex.value)visTex.value.dispose();visTex.value=t;visW.value=W;shadowDirty=true;
+}
+const visChanged=()=>{if(visTex.value)visTex.value.needsUpdate=true;shadowDirty=true};
+const setCh=(id,ch,v)=>{visData[id*4+ch]=v};
 function hiMat(m,col){const k=m.uuid+col;if(!HI.has(k)){const c=m.clone();c.emissive=new THREE.Color(col);c.onBeforeCompile=m.onBeforeCompile;HI.set(k,c)}return HI.get(k)}
 function setGlow(o,col){if(!o.isMesh||o.material===proxyMat)return;if(col){if(!o.userData.m0)o.userData.m0=o.material;o.material=hiMat(o.userData.m0,col)}else if(o.userData.m0){o.material=o.userData.m0;delete o.userData.m0}}
 let branches=[],spec={purpose:'oil',sys:'trad',variety:'koroneiki',age:'full',cond:'kept',form:'vase'};const owner=new Map();
@@ -580,16 +628,16 @@ function addBranch(parent,type,curve,r0,r1,o={}){
   if(o.endCards)along(curve,o.endCards,o.endFrom??.7);
   if(o.cardsOnStubs)for(let i=0;i<o.cardsOnStubs;i++)along(curve,1,.3+rand()*.6);
   for(let k=0,no=o.olives?Math.floor(o.olives*K.fruit+rand()*(K.fruit?1:0)):0;k<no;k++){const op=curve.getPointAt(.3+rand()*.7).add(rv().multiplyScalar(.07));op.y-=.04;olives.push(op)}
-  const m=new THREE.Mesh(merge(geos),barkM(o.bark||0xffffff));m.castShadow=r0>.012;m.receiveShadow=true;b.group.add(m);b.bark=m;
+  const m=new THREE.Mesh(merge(geos),barkM(o.bark||0xffffff));m.castShadow=r0>.012;m.receiveShadow=true;b.group.add(m);b.bark=m;b.barkTint=o.bark||0xffffff;if(type!=='trunk')m.visible=false;
   if(type!=='trunk'){const px=new THREE.Mesh(tube(curve,Math.max(r0,(o.thin?.035:.065)*K.pxs),Math.max(r1,(o.thin?.03:.05)*K.pxs),{segs:6,rad:5}),proxyMat);px.visible=false;b.group.add(px);b.pick.push(px)}
   if(cards.length){
     const lm=new THREE.Mesh(cardGeo(cards,canopyC,canopyR),LEAFM);lm.castShadow=true;lm.receiveShadow=true;lm.customDepthMaterial=leafDepth;
-    b.group.add(lm);b.pick.push(lm);b.leafMesh=lm;if(!o.brown)b.leaves=cards.length;
+    lm.visible=false;b.group.add(lm);b.pick.push(lm);b.leafMesh=lm;if(!o.brown)b.leaves=cards.length;
   }
   if(olives.length){
     const pal=OLIVE[K.olive],gs=olives.map(p=>{const g=new THREE.SphereGeometry(K.fr,10,7);g.scale(1,1.3,1);g.translate(p.x,p.y,p.z);
       const c=C(pal[Math.floor(rand()*pal.length)]),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([c.r,c.g,c.b],i*3);g.setAttribute('color',new THREE.BufferAttribute(a,3));return g});
-    const om=new THREE.Mesh(merge(gs),OLIVEM);b.group.add(om);b.pick.push(om);b.oliveMesh=om;
+    const om=new THREE.Mesh(merge(gs),OLIVEM);om.visible=false;b.group.add(om);b.pick.push(om);b.oliveMesh=om;
   }
   for(const p of b.pick)owner.set(p,b);
   // twigs are branches of their own, so the smallest tip can be picked and cut
@@ -734,6 +782,7 @@ function build(seed,sp){
   // table olives: this year one side is pruned (the side the ribbon faces)
   const sideDir=isL?new V(0,0,1):new V(Math.cos(a0+1),0,Math.sin(a0+1));
   for(const b of branches){const m=b.curve.getPointAt(.5);b.side=m.x*sideDir.x+m.z*sideDir.z;b.req=!K.oneSide||SAN.includes(b.type)||b.side>0}
+  buildBatches();
   TOTAL=sub(trunk);
   const req=branches.filter(b=>FAULTS.includes(b.type)&&b.req);
   LIMIT=Math.max(K.limit,req.reduce((s,b)=>s+sub(b),0)/TOTAL+.05);MAXC=req.length+6;renderRules();
@@ -889,10 +938,11 @@ function saw(Lb){
   const hd=hand(.018);hd.position.set(.215,.03,0);hd.rotation.z=-.35;blade.add(hd);
   return{root,blade};
 }
-let anim=null;
+let anim=null,quick=false;try{quick=localStorage.getItem('olive-quick')=='1'}catch(e){}
+$('#quick').checked=quick;$('#quick').onchange=e=>{quick=e.target.checked;try{localStorage.setItem('olive-quick',quick?'1':'0')}catch(_){}};
 function animateCut(b,onCut,restore){
   const kind=toolFor(b);
-  if(reduce){onCut();return}
+  if(reduce||quick){onCut();return}
   vel=0;spin=null;
   const t0=.05,p=b.curve.getPointAt(t0),Z=b.curve.getTangentAt(t0).normalize();
   // camera direction and screen-right, in the tree's own frame
@@ -920,7 +970,7 @@ function animateCut(b,onCut,restore){
     for(const x of branches){if(anc.has(x)||!x.group.visible)continue;
       for(const[lm,gm] of [[x.leafMesh,LEAFGHOST],[x.oliveMesh,OLIVEGHOST]]){if(!lm)continue;
         if(!lm.geometry.boundingSphere)lm.geometry.computeBoundingSphere();const bs=lm.geometry.boundingSphere;
-        seg.closestPointToPoint(bs.center,true,cl);if(cl.distanceTo(bs.center)<bs.radius*.9+.08&&cl.distanceTo(p)>.06){ghosted.push([lm,lm.material]);lm.material=gm;lm.castShadow=false}}}}
+        seg.closestPointToPoint(bs.center,true,cl);if(cl.distanceTo(bs.center)<bs.radius*.9+.08&&cl.distanceTo(p)>.06){if(!ghosted.includes(x.id)){ghosted.push(x.id);setCh(x.id,2,255)}}}}}visChanged();
   let dust=null;
   if(kind=='saw'){const n=60,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(n*3).fill(0),3));dust={pts:new THREE.Points(g,dustM),v:[],n};dust.pts.position.copy(p);dust.pts.visible=false;tree.add(dust.pts);
     for(let i=0;i<n;i++)dust.v.push({t:-1,p:new V(),v:new V()})}
@@ -978,7 +1028,7 @@ function placeTool(b,p,Z,rig,kind,set,blade,tilt,prefX,c,eye){
     if(!best||score<best.score)best={score,q:q.clone(),X,hits}}
   return best;
 }
-const unghost=A=>{for(const[lm,m] of A.ghosted){lm.material=m;lm.castShadow=true}A.ghosted.length=0};
+const unghost=A=>{for(const id of A.ghosted)setCh(id,2,0);A.ghosted.length=0;visChanged()};
 function cancelAnim(){if(!anim)return;unghost(anim);tree.remove(anim.rig);if(anim.dust)tree.remove(anim.dust.pts);anim=null}
 const ease=x=>x<0?0:x>1?1:1-(1-x)**3;
 function stepAnim(sec){
@@ -1007,13 +1057,13 @@ const gone=(b,set)=>{for(let x=b;x;x=x.parent)if(set.has(x.id))return true;retur
 const leftFaults=p=>branches.filter(b=>FAULTS.includes(b.type)&&b.req&&!gone(b,p.removed));
 const removedFrac=p=>branches.filter(b=>p.removed.has(b.id)).reduce((s,b)=>s+sub(b),0)/TOTAL;
 let pickList=[];
-function applyVis(p){for(const b of branches)b.group.visible=!p.removed.has(b.id);
+function applyVis(p){for(const b of branches){b.group.visible=!p.removed.has(b.id);setCh(b.id,0,b.group.visible&&(!b.parent||visData[b.parent.id*4])?255:0)}visChanged();
   pickList=branches.filter(b=>b.type!=='trunk'&&!gone(b,p.removed)).flatMap(b=>b.pick)}
 
 const ring=new THREE.Mesh(new THREE.TorusGeometry(1,.22,8,28),new THREE.MeshBasicMaterial({color:0xf4c430,depthTest:false}));
 ring.renderOrder=5;ring.visible=false;
-function glow(b,on){b.group.traverse(o=>setGlow(o,on?0x4a3800:0))}
-const limbGlow=on=>branches.filter(b=>b.type=='scaffold'||b.type=='leader').forEach(b=>setGlow(b.bark,on?0x1f5512:0));
+function glow(b,on){(function w(x){setCh(x.id,1,on?1:0);x.children.forEach(w)})(b);visChanged()}
+const limbGlow=on=>{branches.filter(b=>b.type=='scaffold'||b.type=='leader').forEach(b=>setCh(b.id,1,on?2:0));visChanged()};
 function select(b){
   if(sel)glow(sel,false);
   sel=b;ring.visible=!!b;
@@ -1026,7 +1076,7 @@ function toast(title,msg,cls){const el=$('#toast');el.className='show '+(cls||''
 const falling=[];
 function drop(b){
   const pivot=new THREE.Group(),c=b.group.clone(),p=b.curve.getPointAt(0);
-  c.visible=true;c.position.copy(p).multiplyScalar(-1);pivot.position.copy(p);pivot.add(c);tree.add(pivot);
+  c.visible=true;c.traverse(o=>{if(o.isMesh)o.visible=o.material!==proxyMat});c.position.copy(p).multiplyScalar(-1);pivot.position.copy(p);pivot.add(c);tree.add(pivot);
   falling.push({o:pivot,v:new V((Math.random()-.5)*.02,.01,(Math.random()-.5)*.02),ax:new V(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize(),life:0});
 }
 const BOT={easy:{name:'Easy',acc:.5,oops:.15},medium:{name:'Medium',acc:.75,oops:.04},hard:{name:'Hard',acc:.93,oops:0}};
@@ -1268,7 +1318,12 @@ function computeD(){const tv=Math.tan(18*Math.PI/180);camD=Math.max((treeH*.5+.3
 function homeView(){zoomGoal=1;tgtGoal.set(0,treeH*.47,0);elevGoal=EL0}
 const ro=new ResizeObserver(resize);ro.observe(stage);ro.observe(document.querySelector('header'));
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let last=performance.now();
+let last=performance.now(),lastRot=NaN;
+// lower the resolution a step if frames are slow, so phones stay smooth
+const PRMAX=Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.75:2);let prNow=PRMAX,fT=[],lastP=0;
+function perf(now){if(document.hidden)return;fT.push(now-lastP);lastP=now;if(fT.length<90)return;
+  fT.sort((a,b)=>a-b);const med=fT[45];fT=[];
+  if(med>26&&prNow>1){prNow=Math.max(1,prNow-.25);ren.setPixelRatio(prNow);resize()}}
 function loop(now){
   const dt=Math.min(50,now-last)/16.7;last=now;
   if(!reduce)timeU.value=now/1000;
@@ -1283,7 +1338,8 @@ function loop(now){
   for(let i=falling.length-1;i>=0;i--){const f=falling[i];f.life+=dt;
     if(reduce||f.life>70||f.o.position.y<-.5){tree.remove(f.o);falling.splice(i,1);continue}
     f.v.y-=.0035*dt;f.o.position.addScaledVector(f.v,dt);f.o.rotateOnAxis(f.ax,.02*dt)}
-  ren.render(scene,cam);requestAnimationFrame(loop);
+  if(shadowDirty||world.rotation.y!==lastRot||anim||falling.length){ren.shadowMap.needsUpdate=true;shadowDirty=false;lastRot=world.rotation.y}
+  ren.render(scene,cam);perf(now);requestAnimationFrame(loop);
 }
 build(seed,spec);resize();$('#load').remove();requestAnimationFrame(loop);
 $('#info').textContent='Choose a tree and the pruners to begin.';
