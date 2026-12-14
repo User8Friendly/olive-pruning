@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Olive pruning</title>
+<meta name="claude:search" content="A turn-based 3D olive tree pruning game for one to four players or against the computer. Choose the grove: ornamental, oil or table olives; garden, traditional, intensive trunk-shaker or hedgerow planting; Arbequina, Arbosana, Koroneiki or Manzanillo; from a newly planted 50 cm stem to a centuries-old veteran. Turn the tree, tap a branch and cut. Each cut is scored against pruning rules for that grove, and a step-by-step demo shows the perfect pruning.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--olive:#26301b;--olive2:#35422a;--leaf:#9aa77c;--sun:#f4c430;--good:#7bc96f;--bad:#ff6b5b;--ok:#f4c430;--ink:#f3f1e8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--olive);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 16px;background:var(--olive)}
+h1{font:400 30px/1.05 'Young Serif',Georgia,serif;margin:0;letter-spacing:-.01em}
+h1 span{color:var(--leaf)}
+#chips{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+.chip{background:var(--olive2);border-radius:12px;padding:6px 12px;display:grid;grid-template-columns:auto auto;gap:0 12px;align-items:center;border:2px solid transparent}
+.chip.on{border-color:var(--sun)}
+.chip.done{opacity:.6}
+.chip b{font-weight:800}
+.chip .sc{font:400 20px 'Young Serif',serif;text-align:end}
+.dots{grid-column:1/-1;display:flex;gap:3px;min-height:8px;flex-wrap:wrap;max-width:220px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--good)}
+.dots i.bad{background:var(--bad)}.dots i.ok{background:var(--ok)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 330px}
+main{display:flex;flex-direction:column;height:calc(100svh - var(--hh,66px));min-height:480px}
+#stage{position:relative;flex:1;min-height:260px;background:linear-gradient(#3d7cc9,#dfe3dc 55%,#a99266 56%);overflow:hidden}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+#toast{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:min(440px,calc(100% - 28px));background:#fffdf5;color:#1d2414;border-radius:14px;padding:12px 16px;box-shadow:0 10px 30px #0004;opacity:0;transition:opacity .25s;pointer-events:none;border-inline-start:8px solid var(--good)}
+#toast.show{opacity:1}
+#toast.bad{border-color:var(--bad)}#toast.ok{border-color:var(--ok)}
+#toast strong{display:block;font-size:18px}
+#toast p{margin:2px 0 0;font-size:15px}
+#tip{position:absolute;left:14px;top:50px;background:#1d2414cc;padding:6px 12px;border-radius:999px;font-size:14px}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
+#demo{background:#fffdf5;color:#1d2414;padding:10px 16px 12px;border-top:4px solid var(--sun);flex:0 1 auto;min-height:0;max-height:50%;display:flex}
+#demo[hidden]{display:none}
+#demo small{color:#5c6448;font-weight:600}
+#demo strong{display:block;font:400 21px/1.1 'Young Serif',serif;margin:0 0 4px}
+#demo .in{max-width:900px;margin:0 auto;width:100%;display:flex;flex-direction:column;min-height:0}
+.bar[hidden]{display:none}
+#demo p{margin:0 0 8px;font-size:15px;line-height:1.4;overflow-y:auto;min-height:2.9em;flex:0 1 auto;overscroll-behavior:contain}
+#demo .bar2{display:flex;gap:8px;flex-wrap:wrap;flex-shrink:0}
+#demo .bar2 button{flex:1;background:#e9e6d6;color:#1d2414}
+#demo .bar2 #dNext{background:var(--olive);color:var(--ink);flex:1.4}
+#demo .prog{height:5px;background:#e9e6d6;border-radius:3px;margin:4px 0 6px;overflow:hidden}
+#demo .prog i{display:block;height:100%;background:var(--olive);transition:width .3s}
+.demoBtn{background:var(--sun)!important;color:#1d2414!important}
+@media(max-width:560px){#tip{display:none}}
+#zoom button{background:#1d2414cc;color:var(--ink);width:44px;padding:0;font-size:22px}
+#zoom button[aria-pressed=true]{background:var(--sun);color:#1d2414}
+#turn{position:absolute;left:14px;top:14px;background:#1d2414cc;padding:6px 12px;border-radius:999px;font-size:14px}
+#load{position:absolute;inset:0;display:grid;place-items:center;font:400 22px 'Young Serif',serif;color:#1d2414}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;background:var(--olive)}
+#info{flex:1 1 220px;font-size:15px;color:#d6dcc4}
+#info b{color:var(--ink)}
+#cut{background:var(--sun);color:#1d2414;min-width:140px;font-size:17px}
+.ghost{background:var(--olive2);color:var(--ink)}
+aside{background:#1d2414;padding:18px 18px 24px;overflow:auto;height:calc(100vh - 66px)}
+aside h2{font:400 22px/1.1 'Young Serif',serif;margin:0 0 4px}
+aside>p{margin:0 0 12px;color:#c7cdb5;font-size:15px}
+#kindBox{background:var(--olive2);border-radius:12px;padding:12px 14px;margin-bottom:16px}
+#kindBox b{font:400 20px 'Young Serif',serif;display:block}
+#kindBox i{display:block;font-style:normal;font-size:14px;font-weight:700;color:var(--sun);margin:2px 0 6px}
+#kindBox span{font-size:14px;color:#d6dcc4}
+.rule{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:9px 0;border-top:1px solid #ffffff1a;align-items:start}
+.rule .pt{font:400 18px 'Young Serif',serif;text-align:end;color:var(--good)}
+.rule .pt.neg{color:var(--bad)}
+.rule b{display:block}
+.rule span{font-size:14px;color:#c7cdb5}
+.ov{position:fixed;inset:0;background:#1d2414ee;display:grid;place-items:center;padding:16px;z-index:5;overflow:auto}
+.ov[hidden]{display:none}
+.card{background:#fffdf5;color:#1d2414;border-radius:18px;padding:24px;width:min(620px,100%);box-shadow:0 20px 60px #0006}
+.card h2{font:400 34px/1.05 'Young Serif',serif;margin:0 0 8px}
+.card p{margin:0 0 14px}
+.seg{display:flex;gap:8px;margin:6px 0 14px}
+.seg button{flex:1;background:#e9e6d6;color:#1d2414}
+.seg button[aria-pressed=true]{background:var(--olive);color:var(--ink)}
+.kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:6px 0 16px}
+.kinds button{background:#e9e6d6;color:#1d2414;text-align:start;padding:8px 12px;display:grid;gap:2px}
+.kinds button span{font-weight:400;font-size:13px;line-height:1.3;color:#4a5238}
+.kinds button[aria-pressed=true]{background:var(--olive);color:var(--ink)}
+.kinds button[aria-pressed=true] span{color:#d6dcc4}
+.kinds button.off{opacity:.45}
+.card .note{font-size:14px;color:#4a5238}
+.card b small{font-weight:400;color:#6a7058}
+.names{display:grid;gap:8px;margin-bottom:16px}
+.names input{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border:2px solid #cfcab4;border-radius:10px;background:#fff;color:#1d2414}
+.go{background:var(--olive);color:var(--ink);width:100%;font-size:18px}
+.card .row{display:flex;gap:8px;flex-wrap:wrap}
+.card .row button{flex:1}
+.res{display:grid;gap:10px;margin:12px 0 18px}
+.pr{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;padding:12px;border-radius:12px;background:#f0ecdc;align-items:center}
+.pr.win{background:#dfe8c7;outline:3px solid var(--olive)}
+.pr .rank,.pr .tot{font:400 26px 'Young Serif',serif}
+.pr small{grid-column:2/-1;color:#4a5238;font-size:14px}
+.pr .dots{grid-column:2/-1;max-width:none}
+.pr button{grid-column:2/-1;justify-self:start;min-height:36px;background:var(--olive);color:var(--ink);font-size:14px}
+.legend{font-size:13px;color:#4a5238}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}aside{height:auto}#chips{margin-inline-start:0}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Olive <span>pruning</span></h1>
+  <div id="chips"></div>
+</header>
+<div class="wrap">
+  <main>
+    <div id="stage">
+      <div id="load">Growing the grove…</div>
+      <canvas id="cv" aria-label="3D olive tree. Drag sideways to turn it, tap a branch to select it."></canvas>
+      <div id="turn"></div>
+      <div id="toast" role="status" aria-live="polite"><strong></strong><p></p></div>
+      <div id="tip">Drag to turn and tilt · two fingers to zoom and move · ✥ to slide the view · tap a branch</div>
+      <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="mv" aria-pressed="false" aria-label="Move the view" title="Move the view (or drag with two fingers)">✥</button><button id="gzr" aria-label="Reset view" title="Reset view">⟲</button></div>
+    </div>
+    <div id="demo" hidden><div class="in"><small id="dStep"></small><div class="prog"><i id="dProg"></i></div><strong id="dTitle"></strong><p id="dText"></p><div class="bar2"><button id="dPrev">Back</button><button id="dAuto">Play</button><button id="dExit">Exit</button><button id="dNext">Next</button></div></div></div>
+    <div class="bar">
+      <div id="info">Loading the grove…</div>
+      <button id="hint" class="ghost">Hint −3</button>
+      <button id="fin" class="ghost">Finish pruning</button>
+      <button id="demoB" class="demoBtn" hidden>Perfect pruning demo</button>
+      <button id="cut" disabled>Cut</button>
+    </div>
+  </main>
+  <aside>
+    <div id="kindBox"><b></b><i></i><span></span></div>
+    <h2>Rules of the grove</h2>
+    <p>Every cut is judged on the spot. Same tree for everyone; best pruner wins.</p>
+    <div id="rules"></div>
+  </aside>
+</div>
+
+<div class="ov" id="setup">
+  <div class="card">
+    <h2>Prune the olive</h2>
+    <p>Every pruner gets an identical tree. Take turns making one cut at a time and follow the rules more closely than everyone else. Playing alone? Add a computer opponent.</p>
+    <p class="note">Pick the grove first: pruning depends on what the tree is for, how it is planted and harvested, the variety and its age. Dimmed choices don’t fit the others; picking one resets the ones that clash.</p>
+    <b>Purpose</b>
+    <div class="kinds" id="purpose"></div>
+    <b>System</b>
+    <div class="kinds" id="sys"></div>
+    <b>Variety</b>
+    <div class="kinds" id="variety"></div>
+    <b>Age</b>
+    <div class="kinds" id="age"></div>
+    <b>Condition</b>
+    <div class="kinds" id="cond"></div>
+    <b>Shape <small>(garden and traditional only)</small></b>
+    <div class="kinds" id="form"></div>
+    <b>Pruners</b>
+    <div class="seg" id="np"></div>
+    <b>Computer opponent</b>
+    <div class="seg" id="bot"></div>
+    <div class="names" id="names"></div>
+    <button class="go" id="start">Start pruning</button>
+  </div>
+</div>
+<div class="ov" id="pass" hidden>
+  <div class="card">
+    <h2 id="passName"></h2>
+    <p>Hand over the device. You're working on your own copy of the tree — the others can't see your cuts.</p>
+    <button class="go" id="passGo">Start my turn</button>
+  </div>
+</div>
+<div class="ov" id="results" hidden>
+  <div class="card">
+    <h2 id="winner"></h2>
+    <p class="legend">Dots show every cut in order: green by the book, yellow right cut but out of order or too much, red against the rules. Each fault left on the tree costs 4.</p>
+    <div class="res" id="resList"></div>
+    <button class="go demoBtn" id="demoR" style="margin-bottom:8px">Watch the perfect pruning, step by step</button>
+    <div class="row"><button style="background:#e9e6d6;color:#1d2414" id="again">Same tree again</button><button class="go" id="fresh" style="width:auto">New tree</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+let K=null;
+const T={
+  sucker:{name:'Sucker removed',pts:10,good:1,msg:'Shoots from the roots or low on the trunk steal water and vigour from the crown.'},
+  dead:{name:'Dead wood removed',pts:10,good:1,msg:'Grey, leafless wood harbours pests and olive knot. Always first out.'},
+  deadtip:{name:'Dead tip removed',pts:4,good:1,msg:'Small dead twigs harbour pests. Snip back to living wood.'},
+  lowbranch:{name:'Low trunk shoot removed',pts:6,good:1,msg:'The trunk shaker clamps the trunk, so it is kept clear of branches up to about a metre.'},
+  tired:{name:'Tired limb renewed',pts:6,good:1,msg:'Old olives are renewed one limb at a time: a worn-out limb comes off and a young shoot takes its place.'},
+  rival:{name:'Rival removed',pts:6,good:1,msg:'A vigorous shoot competing with the frame. Remove it while it is still small.'},
+  water:{name:'Water sprout removed',pts:8,good:1,msg:'Straight, vertical and vigorous, it bears nothing and shades the tree.'},
+  upshoot:{name:'Upright shoot removed',pts:4,good:1,msg:'A vertical shoot on a fruiting branch becomes tomorrow’s water sprout.'},
+  toohigh:{name:'Over-height shoot removed',pts:6,good:1,msg:'The over-the-row harvester only clears about 3.3–3.6 m. Growth above that is out of reach and shades the hedge.'},
+  alley:{name:'Alley shoot removed',pts:6,good:1,msg:'The hedge stays narrow so the harvester fits over it and light reaches the next row.'},
+  neighbor:{name:'Overlap removed',pts:6,good:1,msg:'Past halfway to the next tree, two crowns shade each other’s fruiting wood.'},
+  shape:{name:'Stray shoot trimmed',pts:5,good:1,msg:'On an ornamental tree, a shoot sticking out of the outline spoils the shape.'},
+  cross:{name:'Crossing branch removed',pts:8,good:1,msg:'Branches that rub open wounds where disease gets in.'},
+  inward:{name:'Inward branch removed',pts:6,good:1,msg:'An open centre lets sun and air reach every olive.'},
+  shoot:{name:'That was a fruiting shoot',pts:-3,good:0,msg:'Tipping healthy shoots removes next year’s olives and makes the tree bushy.'},
+  part:{name:'Only the tip of a problem',pts:-2,good:0,msg:'Snipping the end of a bad branch fixes nothing. Remove the whole branch at its base.'},
+  lateral:{name:'That was fruiting wood',pts:-8,good:0,msg:'Olives grow on last year’s side shoots. This one was bearing.'},
+  feather:{name:'A young side shoot',pts:-5,good:0,msg:'A newly planted olive needs every leaf to make roots. Leave its side shoots.'},
+  scaffold:{name:'A main limb!',pts:-25,good:0,msg:'Structural wood that holds up the crown. It takes years to replace.'},
+  leader:{name:'The central leader!',pts:-25,good:0,msg:'The whole hedgerow tree is built on this one vertical stem.'}
+};
+const FAULTS=['sucker','dead','deadtip','lowbranch','tired','rival','water','upshoot','toohigh','alley','neighbor','shape','cross','inward'],SAN=['sucker','dead','deadtip'],SHAPE=FAULTS.filter(t=>!SAN.includes(t));
+const PURPOSES={
+  orn:{name:'Ornamental',desc:'A garden tree. The shape matters, the fruit doesn’t.'},
+  oil:{name:'Oil for market',desc:'Yield first: keep the shoots that bear.'},
+  table:{name:'Table olives',desc:'Manzanillo for eating. One side pruned each year.'}
+};
+const SYSTEMS={
+  garden:{name:'Garden',desc:'One tree on its own.',line:'a single garden tree'},
+  trad:{name:'Traditional',desc:'About 10 m apart, 70–100 trees/ha, picked by hand.',line:'traditional grove, about 10 m apart, hand-picked'},
+  intensive:{name:'Intensive',desc:'6 × 6 m, about 280 trees/ha, trunk shaker.',line:'intensive grove, 6 × 6 m, trunk shaker'},
+  hedge:{name:'Hedgerow',desc:'Rows 4 m apart, a tree every 1.5 m, over-the-row harvester.',line:'hedgerow, 4 × 1.5 m, over-the-row harvester'}
+};
+const VARIETIES={
+  arbequina:{name:'Arbequina',desc:'Low vigour, compact, small fruit. The main hedgerow olive.',vig:.75,fr:.02,olive:'black',first:3},
+  arbosana:{name:'Arbosana',desc:'Very low vigour, small purple-black fruit.',vig:.6,fr:.02,olive:'purple',first:3},
+  koroneiki:{name:'Koroneiki',desc:'Greek. Medium vigour, tiny fruit, rich in oil.',vig:1,fr:.016,olive:'mixed',first:3},
+  manzanillo:{name:'Manzanillo',desc:'Spanish table olive with large fruit. Vigour shown as moderate.',vig:.9,fr:.032,olive:'green',first:4}
+};
+const FORMS={
+  vase:{name:'Vase',desc:'One short trunk, limbs opened like a cup.',trunks:1,H:1.15,R:.19,flute:.14,twist:.7,scaf:4,scafLen:2.3,scafUp:.95,scafR:.11,fork:0,lat:6,latLen:1,droop:.07,latUp:.15,dens:1},
+  globe:{name:'Globe',desc:'A denser, rounded crown on forked limbs.',trunks:1,H:1,R:.18,flute:.16,twist:.8,scaf:5,scafLen:1.9,scafUp:1.2,scafR:.1,fork:1,lat:5,latLen:.9,droop:.1,latUp:.2,dens:1.1},
+  multi:{name:'Multi-trunk',desc:'Three trunks rising from one stump.',trunks:3,lean:.32,H:1.5,R:.13,flute:.16,twist:.8,scaf:6,scafLen:1.7,scafUp:1.1,scafR:.08,fork:0,lat:5,latLen:.9,droop:.08,latUp:.15,dens:1},
+  shaker:{name:'Shaker vase',desc:'Set by the system.',trunks:1,H:1.15,R:.16,flute:.1,twist:.5,scaf:4,scafLen:1.8,scafUp:1.05,scafR:.1,fork:0,lat:5,latLen:.8,droop:.06,latUp:.18,dens:1},
+  leader:{name:'Central leader',desc:'Set by the system.',trunks:1,H:.5,R:.1,flute:.05,twist:.3,scaf:0,scafLen:0,scafUp:0,scafR:.08,fork:0,lat:15,latLen:.85,droop:.05,latUp:.12,dens:1}
+};
+const AGES={
+  newp:{name:'Newly planted',desc:'Under 1 year, a staked stem about 50 cm tall.',stage:'Establishing',yrs:{all:[0,0]},limit:.1,care:'very light',
+    goal:'Just planted. Remove suckers from the roots and shoots at the very bottom of the stem, and leave every side shoot: the young tree needs its leaves to make roots. Don’t top the stem yet.',
+    f:{sucker:3}},
+  training:{name:'Training',desc:'1–4 years. Building the frame, no olives yet.',stage:'Forming the frame',yrs:{all:[1,4],hedge:[1,2]},size:.45,r:.15,sr:.22,fl:.3,limit:.2,care:'light',
+    goal:'Building the frame, with no olives yet or only a few. Keep the chosen structure, remove suckers and anything competing with it, and otherwise leave the leaves: a young olive needs them to grow.',
+    f:{sucker:3,rival:1,dead:1,water:1,cross:1,inward:1,upshoot:1}},
+  first:{name:'First crops',desc:'5–10 years. The frame is set; olives begin.',stage:'Coming into bearing',yrs:{all:[5,10],hedge:[3,7]},size:.72,r:.55,sr:.75,fl:.7,limit:.3,care:'moderate',
+    goal:'The frame is formed and the tree has started to crop. Olives grow on last year’s shoots, so keep them: thin rather than shorten, take out the faults and open the crown to light.',
+    f:{sucker:3,dead:2,water:3,cross:2,inward:2,deadtip:3,upshoot:3}},
+  full:{name:'Full production',desc:'10–150 years. Full crops every year or two.',stage:'Full bearing',yrs:{all:[11,150],intensive:[10,50],hedge:[8,20]},size:.95,r:1.1,sr:1.05,fl:1.3,limit:.33,care:'moderate',
+    goal:'Routine yearly pruning. Keep plenty of last year’s shoots for the crop, remove water sprouts, dead wood and crossing branches, and keep the crown open to light.',
+    f:{sucker:3,dead:3,water:4,cross:2,inward:2,deadtip:4,upshoot:3}},
+  ancient:{name:'Ancient',desc:'Centuries old. Traditional groves and gardens only.',stage:'Veteran',yrs:{all:[300,900]},size:1.12,r:2.6,sr:1.3,fl:2,limit:.4,split:1,care:'heavier, for renewal',
+    goal:'A veteran that still bears. Old olives are renewed: an old limb with little leaf or fruit can be cut so a young shoot replaces it, one limb at a time. Dead wood out, healthy main limbs stay.',
+    f:{sucker:4,dead:4,water:3,cross:2,inward:2,deadtip:5,upshoot:2,tired:1}}
+};
+const CONDS={kept:{name:'Pruned every year',desc:'A normal yearly tidy-up.'},neglected:{name:'Neglected',desc:'Years unpruned: twice the sprouts and suckers.'}};
+// which choices go together
+const ORDER=['purpose','sys','variety','age','cond','form'],SRC={purpose:PURPOSES,sys:SYSTEMS,variety:VARIETIES,age:AGES,cond:CONDS,form:FORMS};
+const SHAPES=['vase','globe','multi'];
+function clash(a,va,b,vb){
+  const is=(x,vx,y,vy)=>(a==x&&va==vx&&b==y&&vb!=null&&!vy(vb))||(b==x&&vb==vx&&a==y&&va!=null&&!vy(va));
+  return is('purpose','orn','sys',v=>v=='garden')||is('sys','garden','purpose',v=>v=='orn')||
+    is('purpose','table','variety',v=>v=='manzanillo')||
+    is('age','ancient','sys',v=>v=='trad'||v=='garden')||
+    is('cond','neglected','age',v=>v!='newp'&&v!='training')||
+    (a=='form'&&!SHAPES.includes(va))||(b=='form'&&!SHAPES.includes(vb));
+}
+const okWith=(key,val,ctx)=>ORDER.every(k=>k==key||ctx[k]==null||!clash(key,val,k,ctx[k]));
+function resolve(choice,prefer){
+  const ctx={};for(const k of ORDER)if(choice[k]!='random')ctx[k]=choice[k];
+  for(const k of ORDER){if(ctx[k]!=null)continue;
+    const opts=Object.keys(SRC[k]).filter(v=>okWith(k,v,ctx));
+    ctx[k]=prefer&&opts.includes(prefer[k])?prefer[k]:opts[Math.floor(Math.random()*opts.length)]||Object.keys(SRC[k])[0]}
+  return ctx;
+}
+function makeK(sp,r){
+  const sys=sp.sys,form=sys=='intensive'?'shaker':sys=='hedge'?'leader':sp.form;
+  const F=FORMS[form],A=AGES[sp.age],Vr=VARIETIES[sp.variety],N=sp.cond=='neglected',K=Object.assign({},F);
+  Object.assign(K,{form,sys,age:sp.age,purpose:sp.purpose,variety:sp.variety,olive:Vr.olive,fr:Vr.fr,vig:Vr.vig,newp:sp.age=='newp',young:sp.age=='training',pxs:1});
+  const yr=A.yrs[sys]||A.yrs.all;K.years=Math.round(yr[0]+(yr[1]-yr[0])*r());
+  const vg=.8+.25*Vr.vig;
+  if(form=='leader'){
+    const L={training:[1.3,6,.42,.04],first:[2.2,11,.72,.07],full:[2.85,15,.85,.1]}[sp.age]||[1,1,.3,.04];
+    K.leadLen=L[0];K.lat=L[1];K.latLen=L[2]*vg;K.R=L[3];K.scafR=K.R;K.dens*=.9+.15*Vr.vig;
+  }else if(form=='shaker'){
+    const S={training:[.95,.8,.45,.06,.05],first:[1.05,1.4,.7,.11,.07],full:[1.15,1.8,.8,.16,.1]}[sp.age]||[1,1,.5,.1,.1];
+    K.H=S[0];K.scafLen=S[1]*(.9+.12*Vr.vig);K.latLen=S[2]*vg;K.R=S[3];K.scafR=S[4];K.flute=.1;
+    if(sp.age=='training'){K.scaf=3;K.lat=3;K.dens*=.75;K.stake=1}
+  }else if(!K.newp){
+    let size=A.size,rr=A.r,sr=A.sr,fl=A.fl;
+    if(sp.age=='full'){const k=Math.min(1,(K.years-11)/80);size=.86+.2*k;rr=.85+.6*k;sr=.92+.25*k;fl=1+.6*k}
+    K.H*=size;K.R*=rr;K.flute=Math.min(.3,K.flute*fl);K.twist*=Math.min(2,fl);K.scafLen*=size;K.scafR*=sr;K.latLen*=Math.pow(size,.6)*vg;
+    K.strands=A.split&&form!='multi'?3:1;if(K.strands>1){K.R=.5;K.flute=.28;K.twist=1.5;K.fork=1;K.scafUp=Math.min(K.scafUp,1)}
+    if(form=='multi')K.R=Math.min(K.R,.26);
+    if(sp.age=='training'){K.scaf=form=='multi'?3:3+Math.floor(r()*2);K.fork=0;K.lat=3;K.latLen*=.7;K.stake=form!='multi';K.dens*=.75;K.lean=.2}
+    if(sp.age=='first'){K.fork=0;K.lat=Math.max(4,K.lat-1)}
+    if(sp.age=='full'&&K.years>40)K.fork=1;
+  }
+  K.dens*=.85+.2*Vr.vig;
+  if(K.newp){K.pxs=.3;K.R=.009}
+  K.strands=K.strands||1;
+  // fruit: none until the variety starts bearing, light at first
+  K.fruit=K.newp?0:sp.age=='training'?(K.years>=Vr.first?.15:0):sp.age=='first'?.6:sp.age=='full'?1.1:.8;
+  K.lr=Math.min(.034,Math.max(.011,K.scafR*.32));if(form=='leader')K.lr=Math.max(.008,K.R*.22);
+  const f=K.f=Object.assign({sucker:0,dead:0,deadtip:0,lowbranch:0,tired:0,rival:0,water:0,upshoot:0,toohigh:0,alley:0,neighbor:0,shape:0,cross:0,inward:0},A.f);
+  if(f.water)f.water=Math.max(1,Math.round(f.water*Vr.vig));if(f.upshoot)f.upshoot=Math.max(1,Math.round(f.upshoot*Vr.vig));
+  if(sys=='intensive'&&!K.newp){f.lowbranch=sp.age=='training'?3:2;f.neighbor=sp.age=='first'?1:sp.age=='full'?2:0}
+  if(form=='leader'){f.inward=0;f.cross=0;f.water=Math.min(f.water,1);f.alley={first:2,full:3}[sp.age]||0;f.toohigh=sp.age=='full'?2:0}
+  if(sp.purpose=='orn'&&!K.newp)f.shape=sp.age=='training'?1:sp.age=='first'?2:3;
+  if(N){f.water*=2;f.sucker+=3;f.upshoot*=2;f.deadtip+=2;f.dead+=1;if(f.cross)f.cross+=1;if(f.inward)f.inward+=1;if(f.neighbor)f.neighbor+=1;if(f.alley)f.alley+=2;if(f.toohigh)f.toohigh+=1;if(f.shape)f.shape+=2;if(f.lowbranch)f.lowbranch+=1;K.dens*=1.15}
+  K.limit=A.limit;K.care=A.care;
+  K.oneSide=sp.purpose=='table'&&(sp.age=='first'||sp.age=='full');
+  K.name=`${PURPOSES[sp.purpose].name} · ${SYSTEMS[sys].name} · ${K.newp?'single stem':F.name.toLowerCase()}`;
+  const yrs=K.newp?'under 1 year':K.years>=300?`about ${Math.round(K.years/50)*50} years`:`${K.years} year${K.years==1?'':'s'}`;
+  K.ageLine=`${A.name}, ${yrs} · ${Vr.name} · ${SYSTEMS[sys].line} · ${CONDS[sp.cond].name.toLowerCase()}${K.fruit==0?' · no fruit yet':K.fruit<.5?' · first few olives':''}`;
+  const sysG={intensive:'Trees stand 6 m apart: nothing should reach past the pale ring on the ground, 3 m out, and the trunk stays clear to about 1 m for the shaker head.',
+    hedge:'The hedge must fit the harvester: no wider than about 0.8 m either side of the row (the pale lines) and no taller than about 3.4 m (the top line).'}[sys];
+  const lf=form=='leader'&&sp.age=='training'?'Keep one central leader and remove any rival.':form!='leader'&&sp.age=='training'?'Aim for 3–4 well-spaced limbs around an open centre.':'';
+  const pG=K.newp?(sp.purpose=='orn'?'Ornamental or not, a new tree is grown first and shaped later.':''):sp.purpose=='orn'?'It is ornamental, so fruit doesn’t matter and the outline does: trim shoots that stick out of the crown.':
+    K.oneSide?'Table olives: this year prune only the side marked with the red ribbon and flag. The other side carries this year’s crop and is pruned next year. Clean dead wood and suckers all round.':'';
+  const ag=form=='leader'&&(sp.age=='full'||sp.age=='first')?'Olives grow on last year\u2019s shoots, so keep plenty of them along the hedge. Remove dead wood and vigorous upright shoots, and keep the hedge inside its envelope.':A.goal;
+  K.goal=[ag,lf,sysG,pG,N?'After years without pruning there is a lot to undo: faults first, and stop before stripping the tree.':''].filter(Boolean).join(' ');
+  return K;
+}
+// how one cut scores on this tree
+function rate(b){
+  const t=T[b.type],o={name:t.name,pts:t.pts,good:t.good,msg:t.msg};
+  if(FAULTS.includes(b.type)&&!b.req)return{name:'Not this year',pts:0,good:0,soft:1,msg:'This side carries this year’s crop: it is pruned next year. Only dead wood and suckers come off here.'};
+  if(b.type=='leader'&&K.newp)return{...o,name:'You topped the young stem',pts:-10,msg:'At about 50 cm it is still below the 60–80 cm where some growers head a new tree. Let it grow first.'};
+  if(b.type=='rival'&&K.form=='leader')o.msg='A second leader splits the young hedgerow tree. Keep one stem.';
+  if(b.type=='rival'&&K.form!='leader')o.msg='A vertical shoot in the centre competes with the young limbs and closes the vase.';
+  if(b.type=='sucker'&&K.newp)o.msg='Shoots from the roots and the very bottom of the stem take strength the young tree needs.';
+  if(K.purpose=='orn'){if(b.type=='lateral')return{...o,name:'A healthy shoot',pts:-2,msg:'Fruit doesn’t matter here, but this leafy shoot filled the outline.'};if(b.type=='shoot')return{...o,pts:-1,msg:'Clipping healthy tips makes the crown bushy. Shape with whole shoots.'}}
+  if(K.oneSide&&(b.type=='lateral'||b.type=='shoot')&&b.side>0)return{...o,name:'Fruiting wood on the pruning side',pts:-2,msg:'This side is thinned this year, but this shoot was healthy and well placed.'};
+  return o;
+}
+const OLIVE={black:[0x1e1420,0x2a1a2c,0x3a2430],purple:[0x4a2142,0x5c2a4a,0x2a1a2c],green:[0x7f8f2a,0x8d9a35,0x6f7e24],mixed:[0x7f8f2a,0x6b5f2a,0x4a2142,0x1e1420]};
+let LIMIT=1/3,MAXC=16;
+const RL={sucker:['Suckers','Thin shoots rising from the roots or the base of the trunk.'],
+  dead:['Dead wood','Grey, bare branches with a few dry brown leaves.'],deadtip:['Dead tips','Small grey twigs with dry leaves at the end of a shoot.'],
+  lowbranch:['Low trunk shoots','Shoots on the trunk below about 1 m, where the shaker clamps.'],
+  tired:['Tired limb','An old, sparse, grey limb with little leaf or fruit: renew it.'],
+  rival:['Rival','A vigorous shoot competing with the frame or the leader.'],
+  water:['Water sprouts','Straight shoots growing vertically up from a limb.'],upshoot:['Upright shoots','Small vertical shoots on top of a fruiting branch.'],
+  toohigh:['Over height','Shoots above the top line, about 3.4 m.'],alley:['Into the alley','Branches reaching past the lines, about 0.8 m from the row.'],
+  neighbor:['Overlap','Branches reaching past the ring, halfway to the next tree.'],shape:['Stray shoots','Long shoots sticking out of the crown outline.'],
+  cross:['Crossing branches','Shoots that grow sideways through a neighbouring limb.'],inward:['Inward branches','Shoots heading into the centre of the crown.']};
+const sgn=n=>n>0?'+'+n:n<0?'−'+(-n):'0';
+function ruleList(){
+  if(!K)return[];
+  const out=FAULTS.filter(t=>K.f[t]>0).map(t=>[sgn(T[t].pts),...RL[t]]);
+  if(K.oneSide)out.push(['0','One side only','Shaping cuts on the unmarked side wait until next year.']);
+  out.push(['−3','Clean before you shape','Shaping cuts while suckers or dead wood remain.']);
+  if(K.newp)out.push(['−5','Keep the side shoots','A new tree needs every leaf.'],['−10','Don’t top the stem','It is shorter than the usual heading height.']);
+  else{
+    out.push([K.purpose=='orn'?'−1':'−3','Don’t tip healthy shoots','Snipping shoot tips makes the tree bushy'+(K.purpose=='orn'?'.':' and removes next year’s olives.')]);
+    out.push(['−2','Cut faults at the base','Cutting only the end of a problem branch.']);
+    out.push([K.purpose=='orn'?'−2':K.oneSide?'−8 / −2':'−8','Spare healthy side shoots',K.purpose=='orn'?'Leafy shoots that make the outline.':K.oneSide?'Fruiting wood: −8 on the crop side, −2 on the pruning side.':'Leafy side shoots bearing olives.']);
+    out.push(['−25',K.form=='leader'?'Keep the leader':'Keep the main limbs',K.form=='leader'?'The vertical stem the hedge is built on.':'The thick limbs that carry the crown.']);
+  }
+  out.push(['−6','Respect the age',`Guidance for this age is ${K.care} pruning. The game’s limit is ${Math.round(LIMIT*100)}% of the foliage, a game rule rather than a published figure.`]);
+  out.push(['−4','Finish the job','Each fault still to fix at the end.']);
+  return out;
+}
+const renderRules=()=>$('#rules').innerHTML=ruleList().map(r=>`<div class="rule"><div class="pt ${r[0][0]=='+'?'':'neg'}">${r[0]}</div><div><b>${r[1]}</b><span>${r[2]}</span></div></div>`).join('');
+renderRules();
+
+if(!window.THREE){$('#info').textContent='The 3D library could not load. Check your connection and reload.';$('#load').textContent='Could not load 3D.'}
+else{
+const V=THREE.Vector3, UP=new V(0,1,0), TAU=Math.PI*2;
+const C=h=>new THREE.Color(h).convertSRGBToLinear();
+const cv=$('#cv'), stage=$('#stage');
+const ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ren.shadowMap.enabled=true; ren.shadowMap.type=THREE.PCFSoftShadowMap;
+ren.outputEncoding=THREE.sRGBEncoding;
+ren.toneMapping=THREE.ACESFilmicToneMapping;ren.toneMappingExposure=.95;
+const scene=new THREE.Scene();
+const HORIZON=0xdfe3dc;
+scene.fog=new THREE.Fog(C(HORIZON),22,85);
+const cam=new THREE.PerspectiveCamera(36,1,.1,300);
+scene.add(new THREE.HemisphereLight(C(0xdbe8f7),C(0x9a8060),1.25));scene.add(new THREE.AmbientLight(0xffffff,.25));
+const fill=new THREE.DirectionalLight(C(0xbcd2ff),.35);fill.position.set(-6,4,-5);scene.add(fill);
+const sun=new THREE.DirectionalLight(C(0xfff1d8),2.3);
+sun.position.set(6,11,5); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-.0004; sun.shadow.normalBias=.02;
+scene.add(sun);
+const world=new THREE.Group(); scene.add(world);
+const timeU={value:0},groundSet=[];
+const EL0=.15,ELMIN=-1.2,ELMAX=1.42;let elev=EL0,elevGoal=null,zoomGoal=1,zoomCur=1,camD=10;const tgtGoal=new V(),tgtCur=new V();
+let tree=null, rand=Math.random;
+const mk=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const rv=()=>new V(rand()-.5,rand()-.5,rand()-.5);
+const R=Math.random;
+
+// ---------- textures ----------
+function tex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=ren.capabilities.getMaxAnisotropy();if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping}return t}
+const barkTex=tex(512,1024,(g,w,h)=>{
+  g.fillStyle='#a29280';g.fillRect(0,0,w,h);
+  for(let i=0;i<3000;i++){const l=R()<.5;g.fillStyle=l?`rgba(190,180,160,${R()*.18})`:`rgba(50,40,30,${R()*.18})`;g.beginPath();g.ellipse(R()*w,R()*h,2+R()*10,4+R()*22,0,0,TAU);g.fill()}
+  for(let i=0;i<110;i++){let x=R()*w,y=-10;const wd=1+R()*5;g.strokeStyle=`rgba(38,28,20,${.45+R()*.4})`;g.lineWidth=wd;
+    for(const o of [-w,0,w]){g.beginPath();let xx=x+o,yy=y;g.moveTo(xx,yy);while(yy<h+10){yy+=8+R()*14;xx+=(R()-.5)*10;g.lineTo(xx,yy)}g.stroke()}}
+  for(let i=0;i<40;i++){g.fillStyle=`rgba(${180+R()*40},${185+R()*30},${150+R()*20},${.15+R()*.2})`;g.beginPath();g.ellipse(R()*w,R()*h,3+R()*12,3+R()*9,R()*3,0,TAU);g.fill()}
+},1);
+const leafTex=tex(256,384,(g,w,h)=>{
+  const P=t=>{const a=(1-t)**2,b=2*(1-t)*t,c=t*t;return[a*w/2+b*(w/2-22)+c*(w/2+10),a*h+b*h*.5+c*14]};
+  g.strokeStyle='#5d4c36';g.lineWidth=4;g.beginPath();for(let t=0;t<=1;t+=.05){const[x,y]=P(t);t?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+  const leaf=(x,y,ang,len,wid,sil)=>{g.save();g.translate(x,y);g.rotate(ang);
+    const gr=g.createLinearGradient(0,-wid,0,wid);
+    if(sil){gr.addColorStop(0,'#c9cfb8');gr.addColorStop(1,'#8f9a7e')}else{gr.addColorStop(0,'#55663a');gr.addColorStop(.5,'#3c4b25');gr.addColorStop(1,'#2c3819')}
+    g.fillStyle=gr;g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(len*.45,-wid,len,0);g.quadraticCurveTo(len*.45,wid,0,0);g.fill();
+    g.strokeStyle=sil?'rgba(255,255,240,.5)':'rgba(220,230,180,.28)';g.lineWidth=1.3;g.beginPath();g.moveTo(2,0);g.lineTo(len*.92,0);g.stroke();g.restore()};
+  for(let i=0;i<15;i++){const t=.1+i*.058,[x,y]=P(t),s=i%2?1:-1;leaf(x,y,-Math.PI/2+s*(.45+R()*.45),85+R()*55,11+R()*6,R()<.38)}
+  const[x,y]=P(1);leaf(x,y+6,-Math.PI/2-.1,100,12,false);
+});
+const groundTex=tex(512,512,(g,w,h)=>{
+  g.fillStyle='#9c8660';g.fillRect(0,0,w,h);
+  for(let i=0;i<9000;i++){const k=R();g.fillStyle=k<.5?`rgba(${120+R()*60},${100+R()*40},${60+R()*30},.35)`:k<.8?`rgba(${190+R()*40},${170+R()*40},${110+R()*30},.35)`:`rgba(${110+R()*40},${125+R()*40},${60+R()*20},.4)`;g.fillRect(R()*w,R()*h,1+R()*4,1+R()*4)}
+  for(let i=0;i<500;i++){g.strokeStyle=`rgba(${200+R()*40},${180+R()*30},${110},.5)`;g.lineWidth=1;g.beginPath();const x=R()*w,y=R()*h;g.moveTo(x,y);g.lineTo(x+(R()-.5)*14,y-4-R()*10);g.stroke()}
+},1);
+const soilTex=tex(512,512,(g,w,h)=>{
+  g.fillStyle='#7b5a3d';g.fillRect(0,0,w,h);
+  for(let i=0;i<7000;i++){const d=R()<.5;g.fillStyle=d?`rgba(60,40,25,${.2+R()*.3})`:`rgba(160,125,90,${.15+R()*.3})`;g.beginPath();g.ellipse(R()*w,R()*h,1+R()*5,1+R()*4,R()*3,0,TAU);g.fill()}
+  for(let i=0;i<120;i++){g.fillStyle=`rgba(${150+R()*50},${140+R()*40},${120+R()*30},.9)`;g.beginPath();g.ellipse(R()*w,R()*h,2+R()*5,2+R()*4,R()*3,0,TAU);g.fill()}
+},1);
+const grassTex=tex(128,128,(g,w,h)=>{
+  for(let i=0;i<40;i++){const x=w/2+(R()-.5)*60,l=50+R()*70;g.strokeStyle=R()<.6?`rgb(${170+R()*50},${150+R()*40},${80+R()*30})`:`rgb(${100+R()*40},${120+R()*40},${50})`;g.lineWidth=1.5+R()*1.5;g.beginPath();g.moveTo(x,h);g.quadraticCurveTo(x+(R()-.5)*20,h-l*.5,x+(R()-.5)*40,h-l);g.stroke()}
+});
+groundTex.repeat.set(40,40);
+const blobTex=tex(128,128,(g,w,h)=>{const r=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);r.addColorStop(0,'rgba(20,12,4,.6)');r.addColorStop(.5,'rgba(20,12,4,.25)');r.addColorStop(1,'rgba(20,12,4,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});
+
+// ---------- materials ----------
+function windify(m,amp=.012){m.onBeforeCompile=s=>{s.uniforms.uT=timeU;s.vertexShader='uniform float uT;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+float wph=position.x*1.7+position.z*1.3+position.y*.9;
+transformed+=vec3(sin(uT*1.6+wph),sin(uT*2.3+wph*1.3)*.5,cos(uT*1.25+wph))*${amp}*clamp(position.y*.45,0.,1.6);`)};return m}
+const leafDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:leafTex,alphaTest:.5});
+const proxyMat=new THREE.MeshBasicMaterial();
+const barkMat=o=>new THREE.MeshStandardMaterial({map:barkTex,bumpMap:barkTex,bumpScale:.035,color:C(o||0xffffff),roughness:.95});
+const leafMat=()=>windify(new THREE.MeshStandardMaterial({map:leafTex,alphaTest:.5,vertexColors:true,roughness:.72}));
+
+// ---------- geometry helpers ----------
+function tube(curve,r0,r1,o={}){
+  const segs=o.segs||10,rad=o.rad||8,fl=o.flute||0,lb=o.lobes||3,tw=o.twist||0,fa=o.flare||0,nz=o.noise||0,ph=rand()*TAU;
+  const fr=curve.computeFrenetFrames(segs,false),L=curve.getLength(),pos=[],nor=[],uv=[],idx=[];
+  const ur=Math.max(1,Math.round(TAU*r0/.45)),vs=Math.max(.25,TAU*Math.max(r0,.02)*1.3/ur);
+  for(let i=0;i<=segs;i++){
+    const t=i/segs,p=curve.getPointAt(t),N=fr.normals[i],B=fr.binormals[i];
+    let r=r0+(r1-r0)*Math.pow(t,.8);r*=1+fa*Math.exp(-t*9);
+    for(let j=0;j<=rad;j++){
+      const a=j/rad*TAU,c=Math.cos(a),s=Math.sin(a);
+      const k=1+fl*Math.sin(lb*a+tw*t*TAU+ph)+nz*Math.sin(a*5+t*19+ph)*Math.sin(a*2-t*13);
+      const rr=r*k,nx=c*N.x+s*B.x,ny=c*N.y+s*B.y,nz2=c*N.z+s*B.z;
+      pos.push(p.x+rr*nx,p.y+rr*ny,p.z+rr*nz2);nor.push(nx,ny,nz2);uv.push(j/rad*ur,t*L/vs);
+    }
+  }
+  for(let i=0;i<segs;i++)for(let j=0;j<rad;j++){const a=i*(rad+1)+j,b=a+rad+1;idx.push(a,a+1,b,b,a+1,b+1)}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);return g;
+}
+function merge(gs){
+  const names=Object.keys(gs[0].attributes),out={},idx=[];let off=0;names.forEach(n=>out[n]=[]);
+  for(const g of gs){for(const n of names){const a=g.attributes[n].array;for(let i=0;i<a.length;i++)out[n].push(a[i])}
+    if(g.index){const ix=g.index.array;for(let i=0;i<ix.length;i++)idx.push(ix[i]+off)}off+=g.attributes.position.count}
+  const m=new THREE.BufferGeometry();names.forEach(n=>m.setAttribute(n,new THREE.Float32BufferAttribute(out[n],gs[0].attributes[n].itemSize)));
+  if(idx.length)m.setIndex(idx);return m;
+}
+function grow(start,dir,len,droop=0,wig=.1,n=5){
+  const pts=[start.clone()];let p=start.clone(),d=dir.clone().normalize();
+  for(let i=1;i<n;i++){d.add(rv().multiplyScalar(wig));d.y-=droop;d.normalize();p=p.clone().addScaledVector(d,len/(n-1));pts.push(p)}
+  return new THREE.CatmullRomCurve3(pts);
+}
+// leaf cards: crossed quads, both windings, normals pointing out of the canopy
+function cardGeo(cards,center,rad=0){
+  const pos=[],nor=[],uv=[],col=[];
+  for(const c of cards){
+    const s1=new V().crossVectors(c.d,rv()).normalize(),s2=new V().crossVectors(c.d,s1).normalize();
+    const n=c.q.clone().sub(center).normalize().multiplyScalar(.75).add(c.d.clone().multiplyScalar(.25)).add(new V(0,.35,0)).normalize();
+    let tint=c.tint;if(rad){const k=Math.min(1,c.q.clone().sub(center).multiply(new V(1,1.4,1)).length()/rad);tint=tint.clone().multiplyScalar(.72+.28*k)}
+    for(const s of [s1,s2]){
+      const w=s.clone().multiplyScalar(c.s*.36),top=c.d.clone().multiplyScalar(c.s);
+      const v0=c.q.clone().sub(w),v1=c.q.clone().add(w),v2=v1.clone().add(top),v3=v0.clone().add(top);
+      const quad=[[v0,0,0],[v1,1,0],[v2,1,1],[v0,0,0],[v2,1,1],[v3,0,1]];
+      for(const tri of [quad,[quad[0],quad[2],quad[1],quad[3],quad[5],quad[4]]])
+        for(const[v,u,vv] of tri){pos.push(v.x,v.y,v.z);nor.push(n.x,n.y,n.z);uv.push(u,vv);col.push(tint.r,tint.g,tint.b)}
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return g;
+}
+
+// ---------- the grove around the tree (built once) ----------
+{
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(200,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,
+    uniforms:{sd:{value:sun.position.clone().normalize()},top:{value:C(0x3d7cc9)},hor:{value:C(HORIZON)},gr:{value:C(0xa99266)}},
+    vertexShader:'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`varying vec3 vP;uniform vec3 sd,top,hor,gr;void main(){vec3 d=normalize(vP);float h=d.y;
+      vec3 c=h>0.?mix(hor,top,pow(h,.55)):mix(hor,gr,min(-h*6.,1.));
+      float s=max(dot(d,sd),0.);c+=vec3(1.,.85,.6)*(pow(s,600.)*4.+pow(s,10.)*.2);gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <encodings_fragment>
+      }`}));
+  scene.add(sky);
+  const g=new THREE.Mesh(new THREE.CircleGeometry(120,64),new THREE.MeshStandardMaterial({map:groundTex,roughness:1}));
+  g.rotation.x=-Math.PI/2;g.receiveShadow=true;world.add(g);groundSet.push(g);
+  rand=mk(11);
+  // hills
+  const hp=[],hc=[],hi=[],N=160;
+  for(let i=0;i<=N;i++){const a=i/N*TAU,h=4+3*Math.sin(a*3+1)+2.2*Math.sin(a*7+2)+1.2*Math.sin(a*17);
+    hp.push(Math.cos(a)*70,-1,Math.sin(a)*70,Math.cos(a)*78,h,Math.sin(a)*78);const c1=C(0x7d8a6a),c2=C(0x9aa595);hc.push(c1.r,c1.g,c1.b,c2.r,c2.g,c2.b);
+    if(i<N){const k=i*2;hi.push(k,k+1,k+2,k+1,k+3,k+2)}}
+  const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(hp,3));hg.setAttribute('color',new THREE.Float32BufferAttribute(hc,3));hg.setIndex(hi);hg.computeVertexNormals();
+  world.add(new THREE.Mesh(hg,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
+  // the rest of the grove is built per system: spacing, rows, and the size of the trees for this age
+  let grove=null,groveKey='';
+  const ghostLeaf=leafMat();Object.assign(ghostLeaf,{transparent:true,opacity:.32,depthWrite:false});
+  const ghostBark=barkMat(0xcfc3b4);Object.assign(ghostBark,{transparent:true,opacity:.32,depthWrite:false});
+  const solidBark=barkMat(0xcfc3b4),solidLeaf=leafMat();
+  function bgTree(px,pz,s,hedge,young,T,Cs){
+    const base=new V(px,-.1,pz);
+    if(young){// a staked sapling
+      const c=grow(base,new V(0,1,0),.6*s+.1,0,.05,3);T.push(tube(c,.012,.008,{segs:3,rad:5}));
+      const top=c.getPointAt(1);for(let k=0;k<4;k++)Cs.push({q:top.clone().add(new V((rand()-.5)*.1,-k*.08,(rand()-.5)*.1)),d:new V(rand()-.5,1,rand()-.5).normalize(),s:.16+s*.1,tint:C(0xffffff)});return}
+    if(hedge){
+      const h=s,c=grow(base,new V(0,1,0),.5+h*1.4,0,.04,4);T.push(tube(c,.05+.05*h,.02,{segs:5,rad:6,flute:.05}));
+      for(let k=0;k<Math.round(10+16*h);k++){const y=.55+rand()*(h*2.6),w=(1-.45*(y-.5)/(h*2.6+.01));
+        Cs.push({q:new V(px+(rand()-.5)*1.7*w,y,pz+(rand()-.5)*1.1*w*Math.min(1,h+.3)),d:new V(rand()-.5,.6,rand()-.5).normalize(),s:.55+.3*rand(),tint:C(0xffffff).lerp(C(0xc8d0b0),rand()).multiplyScalar(.75+.25*rand())})}
+      return}
+    const tc=grow(base,new V((rand()-.5)*.3,1,(rand()-.5)*.3),.9*s,0,.2,4),top=tc.getPointAt(1);
+    T.push(tube(tc,.16*s,.11*s,{segs:5,rad:7,flute:.15,lobes:3,twist:.8,flare:.4}));
+    const kn=new THREE.SphereGeometry(.13*s,8,6);kn.translate(top.x,top.y,top.z);T.push(kn);
+    const nb=3+Math.floor(rand()*2);
+    for(let b=0;b<nb;b++){const a=b/nb*TAU+rand(),out=new V(Math.cos(a),0,Math.sin(a));
+      const lc=grow(top.clone().add(new V(0,-.05,0)),out.clone().add(new V(0,1.1,0)),(.8+rand()*.3)*s,.03,.2,4);
+      T.push(tube(lc,.08*s,.02*s,{segs:5,rad:6}));
+      const bc=lc.getPointAt(.75),rr=s*(.62+rand()*.2);
+      for(let k=0;k<22;k++){const dir=rv().normalize();const q=bc.clone().add(dir.clone().multiplyScalar(rr*Math.cbrt(rand())).multiply(new V(1,.75,1)));
+        const dd=q.clone().sub(bc).normalize().add(new V(0,.4,0)).normalize();
+        Cs.push({q,d:dd,s:s*(.7+rand()*.35),tint:C(0xffffff).lerp(C(0xc8d0b0),rand()).multiplyScalar(.75+.25*Math.min(1,q.distanceTo(bc)/rr))})}}
+  }
+  function groveFor(k){
+    const key=k.sys+k.age;if(key==groveKey)return;groveKey=key;
+    if(grove){world.remove(grove);grove.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+    grove=new THREE.Group();world.add(grove);
+    const keep=rand;rand=mk(11);
+    const s={newp:.3,training:.45,first:.8,full:1.1,ancient:1.4}[k.age]*(k.sys=='intensive'?.9:1),young=k.age=='newp',hedge=k.sys=='hedge';
+    const near={T:[],C:[]},far={T:[],C:[]},put=(x,z,sz)=>{const d=Math.hypot(x,z),o=(hedge?Math.abs(z)<1&&Math.abs(x)<4||Math.abs(z)<5&&Math.abs(x)<6:d<12)?near:far;bgTree(x,z,sz,hedge,young,o.T,o.C)};
+    if(k.sys=='garden'){for(let i=0;i<34;i++){const a=rand()*TAU,r=24+rand()*28;put(Math.cos(a)*r,Math.sin(a)*r,.9+rand()*.6)}}
+    else if(hedge){const hs={newp:0,training:.45,first:.8,full:1}[k.age];
+      for(let z=-36;z<=36;z+=4)for(let x=-42;x<=42;x+=1.5){if(!z&&Math.abs(x)<.1||!z&&Math.abs(x)>3.1&&Math.abs(x)<13)continue;const d=Math.hypot(x,z);if(d>46)continue;put(x+(rand()-.5)*.15,z,hs*(.92+rand()*.16))}}
+    else{const sp=k.sys=='intensive'?6:10;
+      for(let x=-48;x<=48;x+=sp)for(let z=-48;z<=48;z+=sp){if(!x&&!z)continue;const jx=k.sys=='intensive'?.15:1,px=x+(rand()-.5)*jx,pz=z+(rand()-.5)*jx;if(Math.hypot(px,pz)>52||rand()<(k.sys=='intensive'?.03:.1))continue;put(px,pz,s*(.85+rand()*.3))}}
+    for(const[o,ghost] of [[near,1],[far,0]]){
+      if(o.T.length)grove.add(new THREE.Mesh(merge(o.T),ghost?ghostBark:solidBark));
+      if(o.C.length){const m=new THREE.Mesh(cardGeo(o.C,new V(0,1.4,0)),ghost?ghostLeaf:solidLeaf);if(ghost)m.renderOrder=2;grove.add(m)}}
+    rand=keep;
+  }
+  // grass tufts and stones
+  const gc=[];for(let i=0;i<700;i++){const a=rand()*TAU,r=3.5+rand()*rand()*40;gc.push({q:new V(Math.cos(a)*r,-.02,Math.sin(a)*r),d:UP.clone(),s:.14+rand()*.2,tint:C(0xffffff).lerp(C(0xb0a080),rand())})}
+  const gm=new THREE.Mesh(cardGeo(gc,new V(0,-10,0)),windify(new THREE.MeshStandardMaterial({map:grassTex,alphaTest:.5,vertexColors:true,roughness:1}),.02));
+  world.add(gm);groundSet.push(gm);
+  const st=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.12,1),new THREE.MeshStandardMaterial({color:C(0xa8a092),roughness:.9}),90);
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
+  for(let i=0;i<90;i++){const a=rand()*TAU,r=2.2+rand()*25,s=.4+rand()*1.6;q.setFromEuler(e.set(rand()*3,rand()*3,rand()*3));m4.compose(new V(Math.cos(a)*r,.02,Math.sin(a)*r),q,new V(s,s*.5,s));st.setMatrixAt(i,m4)}
+  st.castShadow=st.receiveShadow=true;world.add(st);groundSet.push(st);
+}
+let soil=null;
+
+// ---------- branches ----------
+const MATS={},barkM=c=>MATS[c]||(MATS[c]=barkMat(c)),LEAFM=leafMat(),LEAFGHOST=Object.assign(leafMat(),{transparent:true,opacity:.22,depthWrite:false}),OLIVEGHOST=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.3,transparent:true,opacity:.25,depthWrite:false}),OLIVEM=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.05});
+const HI=new Map();
+function hiMat(m,col){const k=m.uuid+col;if(!HI.has(k)){const c=m.clone();c.emissive=new THREE.Color(col);c.onBeforeCompile=m.onBeforeCompile;HI.set(k,c)}return HI.get(k)}
+function setGlow(o,col){if(!o.isMesh||o.material===proxyMat)return;if(col){if(!o.userData.m0)o.userData.m0=o.material;o.material=hiMat(o.userData.m0,col)}else if(o.userData.m0){o.material=o.userData.m0;delete o.userData.m0}}
+let branches=[],spec={purpose:'oil',sys:'trad',variety:'koroneiki',age:'full',cond:'kept',form:'vase'};const owner=new Map();
+function addBranch(parent,type,curve,r0,r1,o={}){
+  const b={id:branches.length,type,parent,children:[],group:new THREE.Group(),leaves:0,curve,pick:[],r0,r1};
+  (parent?parent.group:tree).add(b.group);if(parent)parent.children.push(b);branches.push(b);
+  const geos=[tube(curve,r0,r1,o.tube||{segs:8,rad:7,flute:.05,noise:.04})],cards=[],olives=[];
+  const tint=()=>(o.brown?C(0x9a7748).lerp(C(0x6e5534),rand()):C(0xffffff).lerp(C(0xc5cdb0),rand()*.8));
+  const along=(c,n,t0)=>{for(let m=0;m<n;m++){const u=t0+(1-t0)*(m+.5)/n;const q=c.getPointAt(u),d=c.getTangentAt(u).add(rv().multiplyScalar(1.6)).add(new V(0,o.droopLeaves?-.2:.4,0)).normalize();
+    cards.push({q,d,s:(o.size||.36)*(.8+rand()*.4),tint:tint()})}};
+  for(let i=0;i<(o.stubs||0);i++){const t=.3+.6*i/o.stubs,p=curve.getPointAt(t),rt=r0+(r1-r0)*t;geos.push(tube(grow(p,curve.getTangentAt(t).add(rv().multiplyScalar(1.5)).normalize(),.12+rand()*.12,.05,.3,3),rt*.6,rt*.35,{segs:3,rad:5}))}
+  if(o.endCards)along(curve,o.endCards,o.endFrom??.7);
+  if(o.cardsOnStubs)for(let i=0;i<o.cardsOnStubs;i++)along(curve,1,.3+rand()*.6);
+  for(let k=0,no=o.olives?Math.floor(o.olives*K.fruit+rand()*(K.fruit?1:0)):0;k<no;k++){const op=curve.getPointAt(.3+rand()*.7).add(rv().multiplyScalar(.07));op.y-=.04;olives.push(op)}
+  const m=new THREE.Mesh(merge(geos),barkM(o.bark||0xffffff));m.castShadow=r0>.012;m.receiveShadow=true;b.group.add(m);b.bark=m;
+  if(type!=='trunk'){const px=new THREE.Mesh(tube(curve,Math.max(r0,(o.thin?.035:.065)*K.pxs),Math.max(r1,(o.thin?.03:.05)*K.pxs),{segs:6,rad:5}),proxyMat);px.visible=false;b.group.add(px);b.pick.push(px)}
+  if(cards.length){
+    const lm=new THREE.Mesh(cardGeo(cards,canopyC,canopyR),LEAFM);lm.castShadow=true;lm.receiveShadow=true;lm.customDepthMaterial=leafDepth;
+    b.group.add(lm);b.pick.push(lm);b.leafMesh=lm;if(!o.brown)b.leaves=cards.length;
+  }
+  if(olives.length){
+    const pal=OLIVE[K.olive],gs=olives.map(p=>{const g=new THREE.SphereGeometry(K.fr,10,7);g.scale(1,1.3,1);g.translate(p.x,p.y,p.z);
+      const c=C(pal[Math.floor(rand()*pal.length)]),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([c.r,c.g,c.b],i*3);g.setAttribute('color',new THREE.BufferAttribute(a,3));return g});
+    const om=new THREE.Mesh(merge(gs),OLIVEM);b.group.add(om);b.pick.push(om);b.oliveMesh=om;
+  }
+  for(const p of b.pick)owner.set(p,b);
+  // twigs are branches of their own, so the smallest tip can be picked and cut
+  const tw=o.twigs||0,tmin=o.tmin??.25;
+  for(let i=0;i<tw;i++){
+    const t=tmin+(1-tmin)*(i+rand()*.6)/tw,p=curve.getPointAt(t),d=curve.getTangentAt(t).add(rv().multiplyScalar(1.5)).add(new V(0,.15,0)).normalize();
+    const tc=grow(p,d,(o.twigLen||.38)*(.6+rand()*.7),o.twigDroop??.06,.25,3),rt=Math.max((r0+(r1-r0)*t)*.55,.006);
+    if(o.deadTwig&&i==tw-1)addBranch(b,'deadtip',tc,rt,.003,{bark:0xd8d0c4,brown:1,endCards:2,endFrom:.4,size:.24,thin:1,tube:{segs:3,rad:5},droopLeaves:1});
+    else addBranch(b,o.twigType||'shoot',tc,rt,.003,{endCards:o.per||2,endFrom:.2,olives:o.olives||0,thin:1,tube:{segs:3,rad:5},droopLeaves:o.droopLeaves,size:o.size});
+  }
+  if(o.upTwig){const p=curve.getPointAt(.4+rand()*.35);
+    addBranch(b,'upshoot',grow(p,new V((rand()-.5)*.15,1,(rand()-.5)*.15),.45+rand()*.25,0,.04,4),.013,.004,{bark:0xb7bf8a,endCards:4,endFrom:.25,size:.24,thin:1,tube:{segs:4,rad:5}})}
+  return b;
+}
+const fpct=n=>{const v=n/TOTAL*100;return v==0?'none':v<1?'under 1%':Math.round(v)+'%'};
+const sub=b=>b.leaves+b.children.reduce((s,c)=>s+sub(c),0);
+let trunkWood=[],TOTAL=1,canopyC=new V(),canopyR=2,treeH=4,treeR=3;
+
+function build(seed,sp){
+  cancelAnim();
+  if(tree){world.remove(tree);tree.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+  spec=sp;rand=mk(seed);K=makeK(sp,rand);
+  groveFor(K);
+  tree=new THREE.Group();world.add(tree);branches=[];owner.clear();
+  const D=K.dens,f=K.f,isL=K.form=='leader';
+  canopyC=isL?new V(0,K.H+K.leadLen*.55,0):new V(0,K.H+K.scafLen*.45,0);
+  canopyR=isL?K.leadLen*.45+.3:K.scafLen*.95+.3;
+  const trunk=addBranch(null,'trunk',new THREE.CatmullRomCurve3([new V(0,-.3,0),new V(0,-.2,0)]),.01,.01);
+  const tops=[],a0=rand()*TAU,tg=[],knots=[],tcurves=[],limbs=[],lats=[],latB=[];trunkWood=[];
+  let lead=null;
+  const stake=(h,x,tieY)=>{const s=new THREE.Mesh(new THREE.CylinderGeometry(.014,.018,h,8),new THREE.MeshStandardMaterial({color:C(0x8a6a44),roughness:.9}));s.position.set(x,h/2-.15,0);s.castShadow=true;trunk.group.add(s);
+    const tie=new THREE.Mesh(new THREE.TorusGeometry(Math.max(.012,x*.6),.004+x*.04,6,16),new THREE.MeshStandardMaterial({color:C(0x3a6b3a)}));tie.rotation.x=Math.PI/2;tie.position.set(x*.5,tieY,0);tie.scale.set(1.6,1,1);trunk.group.add(tie)};
+  if(K.newp){
+    // a nursery plant: one thin stem about half a metre tall, tied to a cane
+    canopyC=new V(0,.32,0);canopyR=.22;
+    const c=grow(new V(0,-.05,0),new V(.04,1,.02),.27,0,.04,3);tcurves.push(c);
+    tg.push(tube(c,.009,.0075,{segs:6,rad:8,flute:.03,noise:.05}));trunkWood.push({c,r0:.009,r1:.0075});
+    const top=c.getPointAt(1);
+    lead=addBranch(trunk,'leader',grow(top,new V(-.03,1,.02),.24+rand()*.05,0,.05,4),.0072,.0025,{tube:{segs:6,rad:6},endCards:4,endFrom:.55,size:.12});
+    for(let i=0;i<6;i++){const host=i<2?trunk:lead,t=i<2?.75+i*.12:.08+.8*(i-2)/4+rand()*.06,hc=i<2?c:lead.curve,p=hc.getPointAt(Math.min(.97,t)),a=a0+i*2.4,d=new V(Math.cos(a),.8,Math.sin(a));
+      addBranch(host,'feather',grow(p,d,.08+rand()*.06,.02,.2,3),.003,.0015,{tube:{segs:3,rad:4},endCards:3,endFrom:.2,size:.1})}
+    stake(.95,.035,.22);
+  }else{
+    for(let ti=0;ti<K.trunks;ti++){
+      const a=a0+ti/K.trunks*TAU,ld=K.trunks>1?K.lean:isL?.02:.1+rand()*.12,out=new V(Math.cos(a),0,Math.sin(a));
+      const base=K.trunks>1?out.clone().multiplyScalar(K.R*1.1):new V();
+      if(K.strands>1){
+        for(let k=0;k<K.strands;k++){const pts=[];let last=0;
+          for(let i=0;i<=8;i++){const y=i/8*K.H,ang=a0+k*TAU/K.strands+K.twist*y,sep=K.R*(.28+.62*Math.sin(Math.PI*y/K.H*.85));last=ang;
+            pts.push(new V(Math.cos(ang)*sep+out.x*y*.15,i?y:-.25,Math.sin(ang)*sep+out.z*y*.15))}
+          const c=new THREE.CatmullRomCurve3(pts);tg.push(tube(c,K.R*.6,K.R*.38,{segs:18,rad:16,flute:K.flute,lobes:2,twist:1,flare:.35,noise:.12}));trunkWood.push({c,r0:K.R*.6,r1:K.R*.38});
+          tops.push({p:c.getPointAt(1),o:new V(Math.cos(last),0,Math.sin(last))});knots.push([c.getPointAt(.97),K.R*.42]);
+        }
+      }else{
+        const c=grow(base.clone().setY(-.25),new V(out.x*ld,1,out.z*ld),K.H+.25,0,isL?.04:.14,6);
+        trunkWood.push({c,r0:K.R*1.05,r1:K.R*.7});tg.push(tube(c,K.R,K.R*.7,{segs:18,rad:16,flute:K.flute,lobes:3+Math.floor(rand()*2),twist:K.twist,flare:.55,noise:.1}));
+        tops.push({p:c.getPointAt(1),o:out.clone().multiplyScalar(K.trunks>1?1:0)});if(!isL)knots.push([c.getPointAt(.97),K.R*.82]);tcurves.push(c);
+      }
+      const nr=K.R>.1?4+Math.floor(rand()*3):0;
+      for(let r=0;r<nr;r++){const ra=a0+r/nr*TAU+rand()*.5,ro=new V(Math.cos(ra),0,Math.sin(ra));
+        const c=grow(base.clone().add(ro.clone().multiplyScalar(K.R*.4)).setY(.18),ro.clone().add(new V(0,-.45,0)),K.R*2.2+.35,.05,.2,4);
+        tg.push(tube(c,K.R*.42,.02,{segs:6,rad:8,flute:.12,noise:.1}))}
+    }
+    if(K.trunks>1)knots.push([new V(0,.02,0),K.R*2.3,.42]);
+    if(K.stake)stake(2.1,K.R+.07,.8);
+    if(isL){
+      // hedgerow: one vertical leader, short side shoots mostly along the row (x)
+      const top=tops[0].p,c=grow(top.clone().add(new V(0,-.03,0)),new V((rand()-.5)*.05,1,(rand()-.5)*.05),K.leadLen,0,.04,8);
+      lead=addBranch(trunk,'leader',c,K.R*.82,K.R*.15,{tube:{segs:16,rad:8,flute:.05,noise:.05},twigs:Math.round(3*D),per:3,tmin:.86,endCards:3,olives:1});
+      for(let k=0;k<K.lat;k++){const t=.06+.9*k/(K.lat-1)+(rand()-.5)*.03,p=c.getPointAt(Math.min(.97,t));
+        const sx=k%2?1:-1,dz=(rand()-.5)*.55;
+        lats.push({L:lead,p,dir:new V(sx,K.latUp+rand()*.18,dz),len:K.latLen*(1-.5*t)*(.8+rand()*.4)})}
+      if(K.stake||K.age=='training')stake(2.2,K.R+.05,.9);
+    }else{
+      const tiredJ=f.tired?Math.floor(rand()*K.scaf):-1;
+      for(let j=0;j<K.scaf;j++){
+        const ang=a0+(j+.5)*TAU/K.scaf+(rand()-.5)*.4,out=new V(Math.cos(ang),0,Math.sin(ang));
+        let top=tops[0];if(tops.length>1)top=tops.reduce((b,t)=>t.o.dot(out)>b.o.dot(out)?t:b);
+        const s=top.p.clone().addScaledVector(out,K.R*.2).add(new V(0,-Math.min(.12,K.R*.6),0));
+        const c=grow(s,out.clone().add(new V(0,K.scafUp,0)),K.scafLen*(.85+rand()*.3),.03,.17,7),tired=j==tiredJ;
+        const L=addBranch(trunk,tired?'tired':'scaffold',c,K.scafR,K.scafR*.22,{bark:tired?0xd6cec2:0xffffff,tube:{segs:14,rad:10,flute:.08,noise:.08,flare:.2},twigs:tired?1:Math.round(4*D),per:tired?1:3,tmin:.72,endCards:tired?1:2,olives:tired?0:1});
+        limbs.push({b:L,n:tired?2:K.lat,tired});
+        if(K.fork&&!tired){const p=c.getPointAt(.48),side=new V(-out.z,0,out.x).multiplyScalar(j%2?1:-1);
+          const fc=grow(p,out.clone().multiplyScalar(.7).add(side.multiplyScalar(.7)).add(new V(0,K.scafUp*.8,0)),K.scafLen*.6,.04,.18,6);
+          limbs.push({b:addBranch(L,'scaffold',fc,K.scafR*.6,K.scafR*.18,{tube:{segs:10,rad:8,flute:.06,noise:.05},twigs:Math.round(3*D),per:2,tmin:.7,endCards:2,olives:1}),n:Math.max(2,K.lat-2)})}
+      }
+      for(const{b:L,n,tired} of limbs){const c=L.curve;
+        for(let k=0;k<n;k++){
+          const t=.22+.7*k/Math.max(1,n-1)+(rand()-.5)*.05,p=c.getPointAt(t),tan=c.getTangentAt(t);
+          let out=new V(p.x,0,p.z);out=out.length()<.1?new V(tan.x,0,tan.z).normalize():out.normalize();
+          const side=new V().crossVectors(tan,UP).normalize().multiplyScalar(k%2?1:-1);
+          lats.push({L,p,dir:out.clone().multiplyScalar(.55).add(side.multiplyScalar(.75)).add(tan.clone().multiplyScalar(.3)).add(new V(0,K.latUp+rand()*.15,0)),len:K.latLen*(.75+rand()*.5),tired})}
+      }
+    }
+    // plan which side shoots are dead, carry a dead tip or an upright shoot
+    const nLat=lats.length,dead=new Set();while(dead.size<Math.min(f.dead,nLat-2))dead.add(Math.floor(rand()*nLat));
+    const live=[...Array(nLat).keys()].filter(i=>!dead.has(i)).sort(()=>rand()-.5);
+    const dtip=new Set(live.slice(0,f.deadtip)),ups=new Set(live.slice().reverse().slice(0,f.upshoot));
+    const wl=K.droop>.15;
+    lats.forEach((s,i)=>{
+      if(dead.has(i))addBranch(s.L,'dead',grow(s.p,s.dir,s.len*.75,.1,.3,5),K.lr*.9,.008,{bark:0xd8d0c4,tube:{segs:8,rad:6,noise:.15},stubs:4,cardsOnStubs:3,brown:1,size:.28,droopLeaves:1});
+      else latB.push(addBranch(s.L,'lateral',grow(s.p,s.dir,s.len,K.droop,.14,6),K.lr,.008,{bark:s.tired?0xd6cec2:0xffffff,twigs:s.tired?2:Math.round(5*D),per:s.tired?1:3,endCards:s.tired?1:3,olives:s.tired?0:K.fr>.025?3:2,twigLen:.38,twigDroop:.06,deadTwig:dtip.has(i),upTwig:ups.has(i)}));
+    });
+    const hosts=isL?latB.filter(b=>b.curve.getPointAt(0).y<K.H+K.leadLen*.6):limbs.filter(l=>!l.tired).map(l=>l.b);
+    const pickH=i=>hosts[i%hosts.length];
+    for(let i=0;i<f.water&&hosts.length;i++){const L=pickH(i*3+1),p=L.curve.getPointAt(isL?.3:.4+rand()*.4);
+      addBranch(L,'water',grow(p,new V((rand()-.5)*.1,1,(rand()-.5)*.1),(1.1+rand()*.5)*Math.min(1,(isL?1.6:K.scafLen)/2),0,.025,5),K.lr*.9,.008,{bark:0xb7bf8a,tube:{segs:8,rad:6},endCards:Math.round(9*D),endFrom:.15,size:.26})}
+    for(let i=0;i<f.inward;i++){const L=limbs[(i*2+1)%limbs.length].b,p=L.curve.getPointAt(.35+rand()*.15),out=new V(p.x,0,p.z).normalize();
+      addBranch(L,'inward',grow(p,out.multiplyScalar(-.85).add(new V(0,.45,0)),Math.max(.9*Math.min(1,K.scafLen/2),p.length()*1.1),.03,.1,5),K.lr,.008,{twigs:Math.round(4*D),per:2,endCards:2,olives:1,twigType:'part'})}
+    for(let i=0;i<f.cross;i++){const a=i*2%limbs.length,L=limbs[a].b,M=limbs[(a+1)%limbs.length].b,p=L.curve.getPointAt(.55),tgt=M.curve.getPointAt(.75).add(new V(0,.1,0)),d=tgt.clone().sub(p);
+      addBranch(L,'cross',grow(p,d,d.length()*1.35,.02,.05,5),K.lr,.008,{twigs:Math.round(4*D),per:2,endCards:2,olives:1,twigType:'part'})}
+    for(let i=0;i<f.rival;i++){
+      if(isL){const p=lead.curve.getPointAt(.12+rand()*.1);addBranch(lead,'rival',grow(p,new V((rand()<.5?-1:1)*.22,1,(rand()-.5)*.1),K.leadLen*.65,0,.04,5),K.R*.45,K.R*.1,{tube:{segs:8,rad:6},twigs:Math.round(4*D),per:3,endCards:3,tmin:.5})}
+      else{const p=tops[0].p.clone().add(new V(0,-.03,0));addBranch(trunk,'rival',grow(p,new V((rand()-.5)*.12,1,(rand()-.5)*.12),K.scafLen*.85,0,.04,5),K.scafR*.65,K.scafR*.15,{tube:{segs:8,rad:6},twigs:Math.round(4*D),per:3,endCards:3,tmin:.5})}}
+    for(let i=0;i<f.toohigh;i++){const p=lead.curve.getPointAt(.82+i*.07),sx=i%2?1:-1;
+      addBranch(lead,'toohigh',grow(p,new V(sx*.18,1,(rand()-.5)*.15),Math.max(.6,4.05-p.y),0,.03,4),K.lr*.9,.006,{bark:0xb7bf8a,tube:{segs:6,rad:5},endCards:Math.round(7*D),endFrom:.25,size:.26})}
+    for(let i=0;i<f.alley;i++){const p=lead.curve.getPointAt(.25+.45*i/Math.max(1,f.alley-1)+(rand()-.5)*.04),sz=i%2?1:-1;
+      addBranch(lead,'alley',grow(p,new V((rand()-.5)*.35,.18,sz),1.35+rand()*.3,.06,.1,5),K.lr,.008,{twigs:Math.round(4*D),per:3,endCards:3,olives:2,twigType:'part'})}
+    for(let i=0;i<f.neighbor;i++){
+      // a limb whose outer part heads for the nearest neighbour on the grid
+      const L=limbs[(i*2)%limbs.length].b,p=L.curve.getPointAt(.72),out=new V(p.x,0,p.z).normalize();
+      addBranch(L,'neighbor',grow(p,out.clone().add(new V(0,.12,0)),Math.max(1,3.7-Math.hypot(p.x,p.z)),.08,.08,6),K.lr*1.1,.008,{twigs:Math.round(5*D),per:3,endCards:3,olives:2,twigType:'part'})}
+    for(let i=0;i<f.lowbranch;i++){const a=a0+i*2.3,o=new V(Math.cos(a),0,Math.sin(a)),y=.3+.55*i/Math.max(1,f.lowbranch-1)+(rand()-.5)*.08,c=tcurves[0];
+      const s=c.getPointAt(Math.min(.95,(y+.25)/(K.H+.25))).addScaledVector(o,K.R*.4);
+      addBranch(trunk,'lowbranch',grow(s,new V(o.x*.9,.45,o.z*.9),.45+rand()*.3,.05,.12,4),Math.min(.016,K.R*.35),.005,{tube:{segs:6,rad:5},twigs:2,per:2,endCards:4,endFrom:.3,size:.26})}
+    if(f.shape){const ok=latB.filter(b=>!b.children.some(c=>c.type=='deadtip')).sort(()=>rand()-.5);
+      for(let i=0;i<Math.min(f.shape,ok.length);i++){const L=ok[i],p=L.curve.getPointAt(.92),d=p.clone().sub(canopyC).setY(0).normalize().add(new V(0,.55,0));
+        addBranch(L,'shape',grow(p,d,.85+rand()*.35,0,.04,4),.008,.003,{bark:0xb7bf8a,tube:{segs:5,rad:5},endCards:3,endFrom:.7,size:.24,thin:1})}}
+  }
+  // suckers from the roots, and low shoots on young stems
+  for(let k=0;k<f.sucker;k++){const a=rand()*TAU,o=new V(Math.cos(a),0,Math.sin(a));
+    if(K.newp){const onStem=k%2==1,s=onStem?tcurves[0].getPointAt(.25+rand()*.2).addScaledVector(o,.006):o.clone().multiplyScalar(.03+rand()*.03).setY(.005);
+      addBranch(trunk,'sucker',grow(s,onStem?new V(o.x,.6,o.z):new V(o.x*.15,1,o.z*.15),.07+rand()*.06,0,.1,3),.0025,.0012,{bark:0xb7bf8a,tube:{segs:3,rad:4},endCards:1,endFrom:.6,size:.09});continue}
+    const onTrunk=K.young&&k%2&&tcurves.length&&K.sys!='intensive';
+    const s=onTrunk?tcurves[0].getPointAt(.35+rand()*.35).addScaledVector(o,K.R*.4):(K.trunks>1?new V(Math.cos(a0+k*TAU/3)*K.R*1.4,0,Math.sin(a0+k*TAU/3)*K.R*1.4):new V()).addScaledVector(o,K.R*(K.strands>1?.55:.85)).setY(.06);
+    addBranch(trunk,'sucker',grow(s,onTrunk?new V(o.x*.8,.7,o.z*.8):new V(o.x*.2,1,o.z*.2),(onTrunk?.35:.6)+rand()*.35,0,.1,4),Math.min(.02,K.R*.45),.006,{bark:0xb7bf8a,tube:{segs:6,rad:5},endCards:6,endFrom:.2,size:.24})}
+  for(const[p,r] of knots)trunkWood.push({p,r});
+  for(const[p,r,sy] of knots){const g=new THREE.SphereGeometry(r,16,12);const pa=g.attributes.position;
+    for(let i=0;i<pa.count;i++){const x=pa.getX(i),y=pa.getY(i),z=pa.getZ(i),k=1+.12*Math.sin(x*31+z*17)*Math.sin(y*23);pa.setXYZ(i,x*k,y*k*(sy||.8),z*k)}
+    g.computeVertexNormals();g.translate(p.x,p.y,p.z);tg.push(g)}
+  const tm=new THREE.Mesh(merge(tg),barkM(K.strands>1?0xd2c8bc:0xffffff));tm.castShadow=tm.receiveShadow=true;trunk.group.add(tm);
+  // table olives: this year one side is pruned (the side the ribbon faces)
+  const sideDir=isL?new V(0,0,1):new V(Math.cos(a0+1),0,Math.sin(a0+1));
+  for(const b of branches){const m=b.curve.getPointAt(.5);b.side=m.x*sideDir.x+m.z*sideDir.z;b.req=!K.oneSide||SAN.includes(b.type)||b.side>0}
+  TOTAL=sub(trunk);
+  const req=branches.filter(b=>FAULTS.includes(b.type)&&b.req);
+  LIMIT=Math.max(K.limit,req.reduce((s,b)=>s+sub(b),0)/TOTAL+.05);MAXC=req.length+6;renderRules();
+  tree.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(tree);treeH=box.max.y;treeR=Math.max(-box.min.x,box.max.x,-box.min.z,box.max.z);
+  if(K.sys=='intensive'){const ex=branches.filter(b=>b.type!='neighbor'&&!gone(b,new Set(branches.filter(x=>x.type=='neighbor').map(x=>x.id))));const bb=new THREE.Box3();ex.forEach(b=>b.group.children.forEach(o=>{if(o.isMesh&&o.material!==proxyMat)bb.expandByObject(o)}));K.crownR=Math.max(-bb.min.x,bb.max.x,-bb.min.z,bb.max.z)}
+  const cs=new THREE.Mesh(new THREE.CircleGeometry(K.newp?.35:K.R*4+.6,32),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false}));cs.rotation.x=-Math.PI/2;cs.position.y=.012;tree.add(cs);
+  guides(sideDir,limbs);
+  if(soil)world.remove(soil);
+  soil=new THREE.Mesh(new THREE.CircleGeometry(K.newp?.45:treeR*.75+.6,48),new THREE.MeshStandardMaterial({map:soilTex,roughness:1,polygonOffset:true,polygonOffsetFactor:-2}));
+  const sr=K.newp?.5:treeR*.6;soilTex.repeat.set(sr,sr);soil.rotation.x=-Math.PI/2;soil.position.y=.005;soil.receiveShadow=true;world.add(soil);
+  const sc=sun.shadow.camera,e=treeR+1.5;Object.assign(sc,{left:-e,right:e,top:treeH+1,bottom:-e*.8,near:1,far:40});sc.updateProjectionMatrix();
+  $('#kindBox b').textContent=K.name;$('#kindBox i').textContent=K.ageLine;$('#kindBox span').textContent=K.goal;
+  computeD();homeView();tgtCur.copy(tgtGoal);zoomCur=1;elev=EL0;elevGoal=null;
+}
+// marks on the ground and on the tree that explain the system's limits
+const GM=(c,o=1)=>new THREE.MeshBasicMaterial({color:C(c),transparent:o<1,opacity:o,depthWrite:o>=1,fog:true});
+function guides(sideDir,limbs){
+  const g=new THREE.Group();tree.add(g);
+  if(K.sys=='intensive'){const r=new THREE.Mesh(new THREE.RingGeometry(2.96,3.04,96),GM(0xf6efd6,.85));r.rotation.x=-Math.PI/2;r.position.y=.02;g.add(r)}
+  if(K.sys=='hedge'){
+    for(const z of [-.8,.8]){const l=new THREE.Mesh(new THREE.PlaneGeometry(14,.05),GM(0xf6efd6,.85));l.rotation.x=-Math.PI/2;l.position.set(0,.02,z);g.add(l)}
+    if(!K.newp&&K.age!='training'){for(const x of [-1.1,1.1])for(const z of [-.8,.8]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,3.45,6),GM(0xb59c74));p.position.set(x,1.72,z);g.add(p)}
+      for(const z of [-.8,.8]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,2.2,4),GM(0xf6efd6));w.rotation.z=Math.PI/2;w.position.set(0,3.45,z);g.add(w)}
+      for(const x of [-1.1,1.1]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,1.6,4),GM(0xf6efd6));w.rotation.x=Math.PI/2;w.position.set(x,3.45,0);g.add(w)}}
+  }
+  if(K.oneSide){
+    const red=new THREE.MeshStandardMaterial({color:C(0xc8312a),roughness:.7,side:THREE.DoubleSide});
+    let host=null,best=-2;for(const l of limbs){const p=l.b.curve.getPointAt(.25),d=(p.x*sideDir.x+p.z*sideDir.z)/(Math.hypot(p.x,p.z)||1);if(d>best){best=d;host=l.b}}
+    if(host){const p=host.curve.getPointAt(.2),t=host.curve.getTangentAt(.2),rb=new THREE.Mesh(new THREE.TorusGeometry(host.r0*1.15,.018,6,20),red);rb.position.copy(p);rb.quaternion.setFromUnitVectors(new V(0,0,1),t);g.add(rb);
+      const tail=new THREE.Mesh(new THREE.PlaneGeometry(.05,.32),red);tail.position.copy(p).add(new V(0,-.17,0)).addScaledVector(sideDir,host.r0*1.2);tail.lookAt(tail.position.clone().add(sideDir));g.add(tail)}
+    const fp=sideDir.clone().multiplyScalar(Math.max(1.6,treeR*.75)),pole=new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,1.1,6),new THREE.MeshStandardMaterial({color:C(0x8a6a44)}));
+    pole.position.copy(fp).setY(.55);pole.castShadow=true;g.add(pole);
+    const fl=new THREE.Mesh(new THREE.PlaneGeometry(.32,.2),red);fl.position.copy(fp).setY(.98).add(new V(-sideDir.z,0,sideDir.x).multiplyScalar(.17));fl.lookAt(fl.position.clone().add(sideDir));g.add(fl);
+  }
+}
+
+// ---------- the pruner's hand and tools ----------
+// common garden guidance: secateurs up to about 2 cm across, loppers up to about 4-5 cm, a pruning saw beyond
+const TOOLS={
+  sec:{name:'secateurs',what:'hand pruners, for shoots up to about 2 cm across'},
+  lop:{name:'loppers',what:'long-handled pruners, for branches up to about 4–5 cm'},
+  saw:{name:'a pruning saw',what:'for limbs and anything thicker than loppers can take'}
+};
+const toolFor=b=>b.r0<=.011?'sec':b.r0<=.026?'lop':'saw';
+const steelM=new THREE.MeshStandardMaterial({color:C(0xdfe3e6),metalness:.45,roughness:.3});
+const edgeM=new THREE.MeshStandardMaterial({color:C(0x8a9097),metalness:.5,roughness:.35});
+const gripM=new THREE.MeshStandardMaterial({color:C(0xc0281e),roughness:.5});
+const sawGripM=new THREE.MeshStandardMaterial({color:C(0xe27a1c),roughness:.45});
+const dustM=new THREE.PointsMaterial({color:C(0xeedcb6),size:.012,sizeAttenuation:true});
+function capsule(len,r){const c=new THREE.CylinderGeometry(r,r,len,10,1,true),a=new THREE.SphereGeometry(r,10,6),b=new THREE.SphereGeometry(r,10,6);a.translate(0,len/2,0);b.translate(0,-len/2,0);return merge([c,a,b])}
+const M=(g,m)=>{const o=new THREE.Mesh(g,m);o.castShadow=true;return o};
+function extr(pts,depth,m){const s=new THREE.Shape(pts.map(([x,y])=>new THREE.Vector2(x,y)));const g=new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:false});g.translate(0,0,-depth/2);return M(g,m)}
+// a right hand at adult size (metres). In its own frame the fingers point +X, the back of the hand is +Y,
+// the thumb is on -Z. It grips a bar running along Z under the palm; hand() returns it turned so the bar runs along X.
+const skinM=new THREE.MeshStandardMaterial({color:C(0xd49c7c),roughness:.58,emissive:C(0x5a1c0c),emissiveIntensity:.18});
+const nailM=new THREE.MeshStandardMaterial({color:C(0xefcdbf),roughness:.28});
+const sleeveM=new THREE.MeshStandardMaterial({color:C(0x56693c),roughness:.95,side:THREE.DoubleSide});
+function seg(len,r0,r1,flat=.86){const c=new THREE.CylinderGeometry(r1,r0,len,16,1,true);c.translate(0,len/2,0);c.rotateZ(-Math.PI/2);
+  const a=new THREE.SphereGeometry(r0,16,10),b=new THREE.SphereGeometry(r1,16,10);b.translate(len,0,0);const g=merge([c,a,b]);g.scale(1,flat,1);return g}
+function palmGeo(){
+  const g=new THREE.SphereGeometry(1,32,20),pa=g.attributes.position,f=v=>Math.sign(v)*Math.pow(Math.abs(v),.5);
+  for(let i=0;i<pa.count;i++){let x=f(pa.getX(i))*.049,y=f(pa.getY(i))*.0155,z=f(pa.getZ(i))*.043;
+    z*=1-.16*(.049-x)/.098;                                   // narrower towards the wrist
+    if(y>0)y*=1-.25*Math.abs(z)/.043;                          // the back of the hand is gently domed
+    if(y<0){const th=Math.max(0,-z/.043-.15)*Math.max(0,-x/.049+.35);y-=.011*th;  // the ball of the thumb
+      const hy=Math.max(0,z/.043-.2)*Math.max(0,-x/.049+.5);y-=.005*hy}       // the heel on the little-finger side
+    pa.setXYZ(i,x,y,z)}
+  g.computeVertexNormals();return g}
+const PALM_BAR_X=.03;
+function wrapAngles(S,h0,ls,Cc,rho,dir,max){
+  let p=S.clone(),h=h0;const out=[];
+  for(let i=0;i<ls.length;i++){const l=ls[i],d=p.distanceTo(Cc);let target;
+    if(d>rho+l||d<Math.abs(rho-l)||d<1e-6)target=i&&d>rho+l?h+dir*.45:Math.atan2(Cc.y-p.y,Cc.x-p.x);
+    else{const a=(l*l-rho*rho+d*d)/(2*d),hh=Math.sqrt(Math.max(0,l*l-a*a)),ux=(Cc.x-p.x)/d,uy=(Cc.y-p.y)/d,mx=p.x+ux*a,my=p.y+uy*a;
+      const e1=new V(mx-uy*hh,my+ux*hh,0),e2=new V(mx+uy*hh,my-ux*hh,0),ap=Math.atan2(p.y-Cc.y,p.x-Cc.x);
+      const w=e=>{let x=Math.atan2(e.y-Cc.y,e.x-Cc.x)-ap;while(x>Math.PI)x-=TAU;while(x<=-Math.PI)x+=TAU;return x*dir};
+      const e=w(e1)>w(e2)?e1:e2;target=Math.atan2(e.y-p.y,e.x-p.x)}
+    let rel=target-h;while(rel>Math.PI)rel-=TAU;while(rel<=-Math.PI)rel+=TAU;
+    rel=dir<0?Math.max(-max[i],Math.min(.1,rel)):Math.min(max[i],Math.max(-.1,rel));
+    h+=rel;out.push(rel);p=p.clone().add(new V(Math.cos(h)*l,Math.sin(h)*l,0))}
+  return out}
+// hr: radius of the bar under the palm. fr: radius of the bar the fingers close round, off: how far below the first it is
+function hand(hr){
+  const outer=new THREE.Group(),h=new THREE.Group();outer.add(h);
+  h.rotation.y=Math.PI/2;h.position.set(0,.0155+hr,PALM_BAR_X);
+  h.add(M(palmGeo(),skinM));
+  const F=[[-.027,.041,.025,.019,.0094],[-.0085,.046,.029,.021,.0097],[.0105,.043,.027,.02,.0091],[.0285,.034,.021,.018,.0081]];
+  const fingers=F.map(([z,l1,l2,l3,r],i)=>{
+    const kx=.047-(i==0?.003:i==3?.009:i==2?.002:0),ky=-.002;
+    const j0=new THREE.Group();j0.position.set(kx,ky,z);h.add(j0);j0.add(M(seg(l1,r*1.05,r*.93),skinM));
+    const kn=M(new THREE.SphereGeometry(r*1.12,14,10),skinM);kn.scale.set(1,.8,1);kn.position.set(-.002,.002,0);j0.add(kn);
+    const j1=new THREE.Group();j1.position.x=l1;j0.add(j1);j1.add(M(seg(l2,r*.93,r*.85),skinM));
+    const j2=new THREE.Group();j2.position.x=l2;j1.add(j2);j2.add(M(seg(l3,r*.85,r*.74),skinM));
+    const nail=M(new THREE.SphereGeometry(1,14,8,0,TAU,0,Math.PI/2),nailM);nail.scale.set(l3*.36,r*.28,r*.66);nail.position.set(l3*.62,r*.5,0);j2.add(nail);
+    return{j:[j0,j1,j2],l:[l1,l2,l3],k:new V(kx,ky,0),r}});
+  // thumb: a short buried metacarpal from the heel of the palm, then two phalanges, in a plane beside the index finger
+  const tz=-.05,tS=new V(-.006,-.019,0),tl=[.03,.031,.025],tr=.0108;
+  const t0=new THREE.Group();t0.position.set(tS.x,tS.y,tz);h.add(t0);t0.add(M(seg(tl[0],tr*1.35,tr*1.05,.8),skinM));
+  const t1=new THREE.Group();t1.position.x=tl[0];t0.add(t1);t1.add(M(seg(tl[1],tr*1.05,tr*.95),skinM));
+  const t2=new THREE.Group();t2.position.x=tl[1];t1.add(t2);t2.add(M(seg(tl[2],tr*.95,tr*.8),skinM));
+  const tn=M(new THREE.SphereGeometry(1,14,8,0,TAU,0,Math.PI/2),nailM);tn.scale.set(tl[2]*.36,tr*.28,tr*.7);tn.position.set(tl[2]*.62,tr*.55,0);t2.add(tn);
+  const bridge=M(new THREE.SphereGeometry(1,16,10),skinM);bridge.scale.set(.03,.013,.014);bridge.position.set(-.01,-.012,-.038);bridge.rotation.y=.5;h.add(bridge);
+  // wrist and forearm, with a work-shirt sleeve
+  const arm=new THREE.Group();arm.position.set(-.044,.001,.002);arm.rotation.z=Math.PI-.22;h.add(arm);
+  const wr=M(seg(.075,.025,.029,.72),skinM);wr.scale.z=1.25;arm.add(wr);
+  const fa=M(seg(.2,.03,.036,.78),skinM);fa.position.x=.07;fa.scale.z=1.2;arm.add(fa);
+  const sl=new THREE.CylinderGeometry(.039,.05,.5,20,10,true),sp=sl.attributes.position;
+  for(let i=0;i<sp.count;i++){const x=sp.getX(i),y=sp.getY(i),z=sp.getZ(i),a=Math.atan2(z,x),k=1+.06*Math.sin(a*5+y*40)*Math.sin(y*28);sp.setXYZ(i,x*k,y,z*k*1.12)}
+  sl.computeVertexNormals();sl.translate(0,.25,0);sl.rotateZ(-Math.PI/2);const sm=M(sl,sleeveM);sm.position.x=.09;arm.add(sm);
+  const cuff=M(new THREE.TorusGeometry(.039,.008,8,24),sleeveM);cuff.rotation.y=Math.PI/2;cuff.position.x=.09;cuff.scale.set(1,1,1.12);arm.add(cuff);
+  const cap=M(new THREE.CircleGeometry(.05,20),sleeveM);cap.rotation.y=-Math.PI/2;cap.position.x=.59;cap.scale.set(1,1,1.12);arm.add(cap);
+  // close the fingers round a bar of radius fr whose centre sits off below the palm bar
+  outer.userData.grip=(off=0,fr=hr)=>{
+    const Cc=new V(PALM_BAR_X,-.0155-hr-off,0);
+    for(const f of fingers){const a=wrapAngles(f.k,0,f.l,Cc,fr+f.r*.95,-1,[1.6,1.75,1.3]);f.j.forEach((j,i)=>j.rotation.z=a[i])}
+    // the thumb closes across the front of the curled fingers, as in a fist
+    const sq=Math.min(1,Math.max(0,1-off/.05));t0.rotation.set(0,-.5-.15*sq,-.95);t1.rotation.set(0,-.35-.25*sq,-.2);t2.rotation.set(0,-.3-.25*sq,-.15);
+  };
+  outer.userData.grip();
+  return outer;
+}
+// secateurs and loppers: two crossed halves turning on a pivot; the branch sits in the jaws at the origin
+function pruner(kind){
+  const lop=kind=='lop',d=lop?.08:.046,j=lop?.055:.03,L=lop?.52:.15,w=lop?.03:.016,hr=lop?.013:.008,dep=lop?.006:.004;
+  const root=new THREE.Group(),halves=[];
+  for(const sg of [1,-1]){
+    const h=new THREE.Group();h.position.x=d;root.add(h);halves.push(h);
+    // blade (upper, sharp) or anvil hook (lower, thicker)
+    const tip=-(d+j);
+    const pts=sg>0?[[0,-w*.35],[0,w*.5],[tip*.55,w*.55],[tip,w*.05],[tip*.6,-w*.05],[tip*.25,-w*.2]]:[[0,w*.35],[0,-w*.55],[tip*.55,-w*.7],[tip*.95,-w*.25],[tip*.6,w*.02],[tip*.25,w*.15]];
+    const bl=extr(pts,dep,sg>0?steelM:edgeM);bl.position.z=sg*dep*.55;h.add(bl);
+    const bar=M(new THREE.CylinderGeometry(hr*.8,hr*.8,L*.4,8),edgeM);bar.rotation.z=Math.PI/2;bar.position.set(L*.2,-sg*w*.25,0);h.add(bar);
+    const grip=M(capsule(L*.62,hr),gripM);grip.rotation.z=Math.PI/2;grip.position.set(L*.66,-sg*w*.35,0);h.add(grip);
+    h.userData.gy=-sg*w*.35;
+  }
+  const pv=M(new THREE.CylinderGeometry(w*.28,w*.28,dep*3.2,12),edgeM);pv.rotation.x=Math.PI/2;pv.position.x=d;root.add(pv);
+  // halves[0]: blade up, handle down. halves[1]: hook down, handle up. Hands hold the handles
+  let hd=null;const xh=L*.62;
+  if(lop){for(const [i,h] of halves.entries()){const g=hand(hr);g.position.set(L*.84,h.userData.gy,0);if(i==0)g.rotation.x=Math.PI;h.add(g)}}
+  else{hd=hand(hr);hd.position.set(xh,halves[1].userData.gy,0);halves[1].add(hd)}
+  const open=lop?.3:.27;
+  // secateurs: the palm rests on the upper handle and the fingers close round the lower one, so they follow the squeeze
+  return{root,set:k=>{const a=open*k+.015;halves[0].rotation.z=-a;halves[1].rotation.z=a;
+    if(hd){const g0=halves[0].userData.gy,ry=-xh*Math.sin(2*a)+g0*Math.cos(2*a);hd.userData.grip(halves[1].userData.gy-ry,hr)}}};
+}
+function saw(Lb){
+  const root=new THREE.Group(),blade=new THREE.Group();root.add(blade);
+  const pts=[[.16,0],[.16,.045]];for(let x=.15;x>-Lb+.01;x-=.02)pts.push([x,.045-(.16-x)/(Lb+.16)*.025]);
+  pts.push([-Lb,.02]);for(let x=-Lb;x<.16;x+=.008)pts.push([x,(Math.round(x/.008)%2?-.004:0)]);
+  blade.add(extr(pts,.0016,steelM));
+  const g=M(new THREE.BoxGeometry(.12,.05,.026),sawGripM);g.position.set(.215,.03,0);g.rotation.z=-.35;blade.add(g);
+  const hd=hand(.018);hd.position.set(.215,.03,0);hd.rotation.z=-.35;blade.add(hd);
+  return{root,blade};
+}
+let anim=null;
+function animateCut(b,onCut,restore){
+  const kind=toolFor(b);
+  if(reduce){onCut();return}
+  vel=0;spin=null;
+  const t0=.05,p=b.curve.getPointAt(t0),Z=b.curve.getTangentAt(t0).normalize();
+  // camera direction and screen-right, in the tree's own frame
+  const ry=-world.rotation.y,c=new V(0,Math.sin(elev),Math.cos(elev)).applyAxisAngle(UP,ry),rt=new V(1,0,0).applyAxisAngle(UP,ry);
+  const a=c.clone().addScaledVector(Z,-c.dot(Z));if(a.lengthSq()<1e-4)a.copy(new V(Z.y,-Z.x,0).lengthSq()>1e-4?new V(Z.y,-Z.x,0):new V(0,Z.z,-Z.y));a.normalize();
+  const s=new V().crossVectors(Z,a).normalize();if(s.dot(rt)<0)s.negate();
+  let rig,set=null,blade=null,tilt;
+  if(kind=='saw'){const sw=saw(Math.max(.2,b.r0*2.4+.12));rig=sw.root;blade=sw.blade;tilt=.65}
+  else{const pr=pruner(kind);rig=pr.root;set=pr.set;tilt=.3}
+  // where the tool and hand can go: try positions all round the branch and keep the one that hits no wood,
+  // stays above the ground and faces the viewer best
+  const prefX=kind=='saw'?s.clone():s.clone().multiplyScalar(kind=='lop'?.7:.85).addScaledVector(a,kind=='lop'?.72:.5).normalize();
+  const want={sec:1.8,lop:2.8,saw:2.5}[kind]+b.r0*8,dist=Math.min(camD*zoomGoal,want);
+  const best=placeTool(b,p,Z,rig,kind,set,blade,tilt,prefX,c,p.clone().addScaledVector(c,dist));
+  const X=best.X;rig.quaternion.copy(best.q);if(set)set(.3);if(blade)blade.position.set(0,0,0);
+  rig.position.copy(p);tree.add(rig);
+  ring.visible=false;glow(b,false);
+  const ghosted=[];
+  // move in a little, never closer than the person already was
+  const saved={tg:tgtGoal.clone(),z:zoomGoal};
+  tgtGoal.copy(tree.localToWorld(p.clone()));zoomGoal=dist/camD;elevGoal=null;
+  // leaves between the eye and the cut turn see-through for the moment, so the hand stays in view
+  {const eye=p.clone().addScaledVector(c,dist),anc=new Set([b]);
+    const seg=new THREE.Line3(eye,p),cl=new V();
+    for(const x of branches){if(anc.has(x)||!x.group.visible)continue;
+      for(const[lm,gm] of [[x.leafMesh,LEAFGHOST],[x.oliveMesh,OLIVEGHOST]]){if(!lm)continue;
+        if(!lm.geometry.boundingSphere)lm.geometry.computeBoundingSphere();const bs=lm.geometry.boundingSphere;
+        seg.closestPointToPoint(bs.center,true,cl);if(cl.distanceTo(bs.center)<bs.radius*.9+.08&&cl.distanceTo(p)>.06){ghosted.push([lm,lm.material]);lm.material=gm;lm.castShadow=false}}}}
+  let dust=null;
+  if(kind=='saw'){const n=60,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(n*3).fill(0),3));dust={pts:new THREE.Points(g,dustM),v:[],n};dust.pts.position.copy(p);dust.pts.visible=false;tree.add(dust.pts);
+    for(let i=0;i<n;i++)dust.v.push({t:-1,p:new V(),v:new V()})}
+  const act={sec:.45,lop:.6,saw:1.7}[kind];
+  anim={t:0,ghosted,hits:best.hits,b,kind,rig,set,blade,X,p,r:b.r0,act,app:.65,ret:.55,onCut,cutDone:false,saved,restore,dust};
+  $('#info').innerHTML=`Cutting with <b>${TOOLS[kind].name}</b> · ${TOOLS[kind].what}`;setBar();
+}
+// wood near the cut, as points with radii, in the tree's frame
+function woodNear(p,R,b){
+  const out=[],vis=x=>{for(let y=x;y;y=y.parent)if(!y.group.visible)return false;return true};
+  const sub=new Set();(function walk(x){sub.add(x.id);x.children.forEach(walk)})(b);
+  const add=(c,r0,r1,own)=>{const L=c.getLength();if(!L)return;const n=Math.max(2,Math.ceil(L/.035));
+    for(let i=0;i<=n;i++){const t=i/n,q=c.getPointAt(t),r=r0+(r1-r0)*t;if(q.distanceTo(p)<R+r)out.push({q,r,own})}};
+  for(const x of branches){if(x.type=='trunk'||!vis(x))continue;
+    const bb=x.curve.getPointAt(0);if(bb.distanceTo(p)>R+x.curve.getLength()+.1)continue;
+    add(x.curve,Math.max(x.r0,.004),Math.max(x.r1,.003),sub.has(x.id))}
+  for(const w of trunkWood){if(w.c)add(w.c,w.r0,w.r1,false);else if(w.p.distanceTo(p)<R+w.r)out.push({q:w.p,r:w.r,own:false})}
+  return out;
+}
+function rigSamples(rig){
+  rig.updateMatrixWorld(true);const pts=[];
+  rig.traverse(o=>{if(!o.isMesh)return;const pa=o.geometry.attributes.position,st=Math.max(1,Math.floor(pa.count/18)),v=new V();
+    for(let i=0;i<pa.count;i+=st){v.fromBufferAttribute(pa,i).applyMatrix4(o.matrixWorld);pts.push(v.clone())}});
+  return pts;
+}
+function placeTool(b,p,Z,rig,kind,set,blade,tilt,prefX,c,eye){
+  // tool poses to check: fully open, and partway along the approach
+  const poses=[];
+  if(set){set(1);rig.updateMatrixWorld(true);poses.push(rigSamples(rig));set(.3)}
+  else{for(const sx of [-1,1]){blade.position.set(sx*(.06+b.r0*.6)+b.r0*.6-.04,b.r0,0);poses.push(rigSamples(rig))}blade.position.set(0,.3,0);poses.push(rigSamples(rig))}
+  const appr=kind=='saw'?null:new V(.35*(kind=='lop'?2:1),0,0);
+  const R=kind=='lop'?1.2:kind=='saw'?.8:.45,wood=woodNear(p,R,b),clear=b.r0*1.6+.035;
+  const e1=new V(Z.y,-Z.x,0).lengthSq()>1e-4?new V(Z.y,-Z.x,0).normalize():new V(0,Z.z,-Z.y).normalize(),e2=new V().crossVectors(Z,e1);
+  const thick=[],sg=new THREE.Line3(eye,p),cp=new V(),own=new Set();(function wk(x){own.add(x);x.children.forEach(wk)})(b);
+  const addT=(cv,r0,r1,o)=>{const L=cv.getLength(),n=Math.max(2,Math.ceil(L/.04));for(let i=0;i<=n;i++){const t=i/n,qq=cv.getPointAt(t),r=r0+(r1-r0)*t;
+    if(o&&qq.distanceTo(p)<b.r0*3)continue;sg.closestPointToPoint(qq,true,cp);if(cp.distanceTo(qq)<r+.45)thick.push({q:qq,r})}};
+  for(const x of branches){if(x.type=='trunk'||x.r0<.015)continue;let vis=true;for(let y=x;y;y=y.parent)if(!y.group.visible)vis=false;if(vis)addT(x.curve,x.r0,Math.max(x.r1,.01),own.has(x))}
+  for(const tw of trunkWood){if(tw.c)addT(tw.c,tw.r0,tw.r1,false);else thick.push({q:tw.p,r:tw.r})}
+  let best=null;const m=new THREE.Matrix4(),q=new THREE.Quaternion(),tq=new THREE.Quaternion().setFromAxisAngle(new V(1,0,0),tilt),w=new V();
+  for(let k=0;k<24;k++)for(const flip of [0,1]){
+    const ph=k/24*TAU,X=e1.clone().multiplyScalar(Math.cos(ph)).addScaledVector(e2,Math.sin(ph)),Zc=flip?Z.clone().negate():Z.clone(),Y=new V().crossVectors(Zc,X);
+    q.setFromRotationMatrix(m.makeBasis(X,Y,Zc)).multiply(tq);
+    let hits=0,low=0;
+    const test=(pts,off)=>{for(const s0 of pts){w.copy(s0);if(off)w.add(off);w.applyQuaternion(q).add(p);
+      if(w.y<.01)low++;
+      for(const d of wood){const dd=w.distanceToSquared(d.q),rr=d.r+.006;if(dd>=rr*rr)continue;
+        // the blade has to pass through the branch being cut, and touches wood right at the cut
+        if(d.q.distanceTo(p)<clear)continue;if(d.own&&Math.abs(d.q.clone().sub(p).dot(Z))<b.r0+.04)continue;hits++;break}}};
+    for(const ps of poses){test(ps,null);if(appr)test(ps,appr.clone().multiplyScalar(.5))}
+    // can the viewer see the hand and tool, or does a limb hide them?
+    let hid=0;const seg=new THREE.Line3(eye,new V()),cl=new V();
+    for(let i=0;i<poses[0].length;i+=4){w.copy(poses[0][i]).applyQuaternion(q).add(p);seg.end.copy(w);
+      for(const d of thick){seg.closestPointToPoint(d.q,true,cl);if(cl.distanceToSquared(d.q)<d.r*d.r&&cl.distanceTo(w)>d.r+.01){hid++;break}}}
+    const arm=Zc.clone().addScaledVector(Y,.3).normalize(),score=hits*3+low*2+hid*1.5+Math.max(0,arm.dot(c))*9-(X.dot(prefX)*6+(kind=='saw'?Y.dot(UP)*2:0)+X.dot(c)*2);
+    if(!best||score<best.score)best={score,q:q.clone(),X,hits}}
+  return best;
+}
+const unghost=A=>{for(const[lm,m] of A.ghosted){lm.material=m;lm.castShadow=true}A.ghosted.length=0};
+function cancelAnim(){if(!anim)return;unghost(anim);tree.remove(anim.rig);if(anim.dust)tree.remove(anim.dust.pts);anim=null}
+const ease=x=>x<0?0:x>1?1:1-(1-x)**3;
+function stepAnim(sec){
+  const A=anim;if(!A)return;A.t+=sec;const t=A.t,{app,act,ret}=A;
+  const off=(1-ease(t/app))+ease((t-app-act)/ret);
+  if(A.kind=='saw'){
+    const k=Math.min(1,Math.max(0,(t-app)/act)),stroke=t>app&&t<app+act?Math.sin((t-app)*TAU*3)*(.06+A.r*.6):0;
+    A.blade.position.set(stroke+A.r*.6-.04,A.r+.006-k*(2*A.r+.004)+off*.3,0);
+    if(A.dust&&t>app&&t<app+act){A.dust.pts.visible=true;const free=A.dust.v.find(q=>q.t<0);if(free&&Math.random()<.7){free.t=0;free.p.set(0,0,0);free.v.set((Math.random()-.5)*.25,Math.random()*.15,(Math.random()-.5)*.25)}}
+  }else{
+    A.set(t<app?.3+.7*ease(t/app):t<app+act?(t<app+act*.35?1:1-ease((t-app-act*.35)/(act*.65))):ease((t-app-act)/ret));
+    A.rig.position.copy(A.p).addScaledVector(A.X,off*.35*(A.kind=='lop'?2:1));
+  }
+  if(A.kind=='saw')A.rig.position.copy(A.p);
+  if(A.dust){const pa=A.dust.pts.geometry.attributes.position;A.dust.v.forEach((q,i)=>{if(q.t>=0){q.t+=sec;q.v.y-=sec*2.5;q.p.addScaledVector(q.v,sec);if(q.t>1.2)q.t=-1}pa.setXYZ(i,q.t<0?0:q.p.x,q.t<0?-99:q.p.y,q.t<0?0:q.p.z)});pa.needsUpdate=true}
+  if(!A.cutDone&&t>=app+act){A.cutDone=true;A.onCut();if(anim!==A)return}
+  if(t>=app+act+ret+(A.dust?.6:0)){tree.remove(A.rig);if(A.dust)tree.remove(A.dust.pts);
+    unghost(A);if(A.restore){tgtGoal.copy(A.saved.tg);zoomGoal=A.saved.z}
+    anim=null;setBar()}
+}
+
+// ---------- game state ----------
+let players=[],ci=0,sel=null,locked=false,over=false,seed=Math.floor(Math.random()*1e9),viewing=null,np=2,ch={purpose:'random',sys:'random',variety:'random',age:'random',cond:'random',form:'random'};
+const P=()=>players[ci];
+const gone=(b,set)=>{for(let x=b;x;x=x.parent)if(set.has(x.id))return true;return false};
+const leftFaults=p=>branches.filter(b=>FAULTS.includes(b.type)&&b.req&&!gone(b,p.removed));
+const removedFrac=p=>branches.filter(b=>p.removed.has(b.id)).reduce((s,b)=>s+sub(b),0)/TOTAL;
+let pickList=[];
+function applyVis(p){for(const b of branches)b.group.visible=!p.removed.has(b.id);
+  pickList=branches.filter(b=>b.type!=='trunk'&&!gone(b,p.removed)).flatMap(b=>b.pick)}
+
+const ring=new THREE.Mesh(new THREE.TorusGeometry(1,.22,8,28),new THREE.MeshBasicMaterial({color:0xf4c430,depthTest:false}));
+ring.renderOrder=5;ring.visible=false;
+function glow(b,on){b.group.traverse(o=>setGlow(o,on?0x4a3800:0))}
+const limbGlow=on=>branches.filter(b=>b.type=='scaffold'||b.type=='leader').forEach(b=>setGlow(b.bark,on?0x1f5512:0));
+function select(b){
+  if(sel)glow(sel,false);
+  sel=b;ring.visible=!!b;
+  if(b){glow(b,true);tree.add(ring);const p=b.curve.getPointAt(.04),t=b.curve.getTangentAt(.04);ring.position.copy(p);
+    ring.quaternion.setFromUnitVectors(new V(0,0,1),t);const s=b.r0*1.7+(b.r0<.02?.012:.03);ring.scale.set(s,s,s)}
+  setBar();
+}
+let tt;
+function toast(title,msg,cls){const el=$('#toast');el.className='show '+(cls||'');el.querySelector('strong').textContent=title;el.querySelector('p').textContent=msg;clearTimeout(tt);tt=setTimeout(()=>el.className=cls||'',4200)}
+const falling=[];
+function drop(b){
+  const pivot=new THREE.Group(),c=b.group.clone(),p=b.curve.getPointAt(0);
+  c.visible=true;c.position.copy(p).multiplyScalar(-1);pivot.position.copy(p);pivot.add(c);tree.add(pivot);
+  falling.push({o:pivot,v:new V((Math.random()-.5)*.02,.01,(Math.random()-.5)*.02),ax:new V(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize(),life:0});
+}
+const BOT={easy:{name:'Easy',acc:.5,oops:.15},medium:{name:'Medium',acc:.75,oops:.04},hard:{name:'Hard',acc:.93,oops:0}};
+// score one cut for any player, without visuals
+function applyCut(p,b){
+  const t=rate(b);let pts=t.pts,cls=t.good?'good':t.soft?'ok':'bad',notes=[];
+  if(SHAPE.includes(b.type)&&b.req&&leftFaults(p).some(f=>SAN.includes(f.type))){pts-=3;cls='ok';notes.push('−3: clear suckers and dead wood first.')}
+  p.removed.add(b.id);
+  const fr=removedFrac(p);
+  if(fr>LIMIT){pts-=6;if(cls=='good')cls='ok';notes.push(`−6: ${Math.round(fr*100)}% of the foliage is gone. Leave the tree enough leaves.`)}
+  p.score+=pts;p.log.push({type:b.type,pts,cls});
+  if(p.log.length>=MAXC)p.done=true;
+  return{pts,cls,notes,t};
+}
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
+function botMove(p){
+  if(p.done)return;
+  const lv=BOT[p.bot],left=leftFaults(p);
+  if(!left.length){p.done=true;return}
+  const san=left.filter(f=>SAN.includes(f.type)),live=branches.filter(x=>!gone(x,p.removed));
+  let b;
+  if(Math.random()<lv.acc)b=pickOne(san.length?san:left);
+  else if(Math.random()<lv.oops)b=pickOne(live.filter(x=>x.type=='scaffold'||x.type=='leader'))||pickOne(left);
+  else if(Math.random()<.45)b=pickOne(left);
+  else b=pickOne(live.filter(x=>['lateral','shoot','feather'].includes(x.type)||FAULTS.includes(x.type)&&!x.req))||pickOne(left);
+  applyCut(p,b);
+  if(!leftFaults(p).length)p.done=true;
+}
+const botsRound=()=>players.forEach(q=>{if(q.bot)botMove(q)});
+function finishBots(){for(let g=0;g<200&&players.some(q=>q.bot&&!q.done);g++)botsRound()}
+const otherHumans=()=>players.some((q,i)=>i!=ci&&!q.bot&&!q.done);
+function endGame(delay){chips();setBar();finishBots();setTimeout(results,delay)}
+function cut(){
+  if(!sel||locked||over||anim)return;
+  const b=sel,p=P();
+  animateCut(b,()=>{
+    select(null);drop(b);
+    const{pts,cls,notes,t}=applyCut(p,b);applyVis(p);
+    const bots=players.filter(q=>q.bot&&!q.done);botsRound();
+    toast(`${pts>0?'+':''}${pts} · ${t.name}`,[t.msg,...notes,bots.length?`${bots.map(q=>q.name).join(', ')} cut too.`:''].join(' '),cls);
+    if(otherHumans())locked=true;
+    else if(p.done)return endGame(1600);
+    chips();setBar();
+  },true);
+}
+function advance(){
+  const n=players.length;
+  for(let k=1;k<=n;k++){const j=(ci+k)%n,q=players[j];if(q.done||q.bot)continue;
+    if(j===ci){locked=false;setBar();return}
+    ci=j;locked=true;$('#passName').textContent=`${P().name}, your turn`;$('#pass').hidden=false;chips();return}
+  endGame(0);
+}
+let spin=null;
+function hint(){
+  const p=P(),f=leftFaults(p);if(anim)return;if(!f.length||locked||over)return toast('Nothing left to fix','Every fault is gone. Finish while you’re ahead.','good');
+  const b=f[Math.floor(Math.random()*f.length)];p.score-=3;chips();
+  const sp=b.curve.getPointAt(.5),target=-Math.atan2(sp.x,sp.z);
+  spin={from:world.rotation.y,to:world.rotation.y+(((target-world.rotation.y)%TAU)+3*Math.PI)%TAU-Math.PI,t:0};
+  select(b);toast('−3 · Look at this one','Is it a problem? You decide whether to cut.','ok');
+}
+function setBar(){
+  if(!players.length)return;
+  $('#demoB').hidden=!over||!!demo;
+  if(demo){$('#turn').textContent='Perfect pruning demo';$('#hint').hidden=$('#fin').hidden=$('#cut').hidden=true;$('#info').textContent='Drag and pinch to look around at any step.';return}
+  $('#cut').hidden=false;
+  const p=P(),cut=$('#cut');
+  $('#turn').textContent=over?(viewing?`${viewing.name}'s finished tree`:'Game over'):`${p.name} · cut ${Math.min(p.log.length+(locked?0:1),MAXC)} of ${MAXC}`;
+  $('#hint').hidden=$('#fin').hidden=over;
+  if(over){cut.textContent='Results';cut.disabled=false;$('#info').textContent='Turn the tree to inspect the result.';return}
+  if(locked){cut.textContent='Next pruner';cut.disabled=false;$('#info').textContent='Cut made. Pass the device on.';return}
+  cut.textContent='Cut';cut.disabled=!sel||!!anim;
+  if(anim)return;
+  $('#info').innerHTML=sel?`<b>Branch selected</b> · carries ${fpct(sub(sel))} of the foliage · tool: ${TOOLS[toolFor(sel)].name}`:`Tap a branch to select it · ${Math.round(removedFrac(p)*100)}% of the foliage removed so far`;
+}
+function chips(){
+  $('#chips').innerHTML=players.map((p,i)=>`<div class="chip ${i==ci&&!over?'on':''} ${p.done?'done':''}"><b></b><span class="sc">${p.score}</span><div class="dots">${p.log.map(l=>`<i class="${l.cls}"></i>`).join('')}</div></div>`).join('');
+  [...$('#chips').querySelectorAll('b')].forEach((b,i)=>b.textContent=players[i].name);
+}
+function results(){
+  over=true;locked=false;select(null);
+  const rs=players.map(p=>{const fl=leftFaults(p).length;return{p,fl,tot:p.score-4*fl,good:p.log.filter(l=>l.cls=='good').length,fr:Math.round(removedFrac(p)*100)}}).sort((a,b)=>b.tot-a.tot||b.good-a.good);
+  const tie=rs.length>1&&rs[0].tot==rs[1].tot&&rs[0].good==rs[1].good;
+  $('#winner').textContent=rs.length==1?`${rs[0].tot} points`:tie?'A tie in the grove':`${rs[0].p.name} wins`;
+  $('#resList').innerHTML=rs.map((r,i)=>`<div class="pr ${i==0&&!tie?'win':''}"><span class="rank">${i+1}</span><b class="nm"></b><span class="tot">${r.tot}</span><small>${r.good} of ${r.p.log.length} cuts by the book · ${r.fl} fault${r.fl==1?'':'s'} left (−${4*r.fl}) · ${r.fr}% foliage removed</small><div class="dots">${r.p.log.map(l=>`<i class="${l.cls}"></i>`).join('')}</div><button data-i="${players.indexOf(r.p)}">See this tree</button></div>`).join('');
+  [...$('#resList').querySelectorAll('.nm')].forEach((e,i)=>e.textContent=rs[i].p.name);
+  $('#results').hidden=false;chips();setBar();
+}
+$('#resList').addEventListener('click',e=>{const i=e.target.dataset.i;if(i==null)return;viewing=players[+i];applyVis(viewing);$('#results').hidden=true;setBar()});
+
+function start(sameTree){
+  if(demo)exitDemo();
+  const names=[...$('#names').querySelectorAll('input')].map((e,i)=>e.value.trim()||`Pruner ${i+1}`);
+  try{localStorage.setItem('olive-names',JSON.stringify(names))}catch(e){}
+  if(!sameTree){seed=Math.floor(Math.random()*1e9);spec=chosen()}
+  build(seed,spec);
+  players=names.map(name=>({name,removed:new Set(),score:0,log:[],done:false}));
+  if(botLvl!='off')players.push({name:`Computer · ${BOT[botLvl].name}`,bot:botLvl,removed:new Set(),score:0,log:[],done:false});
+  try{localStorage.setItem('olive-bot',botLvl)}catch(e){}
+  ci=0;over=false;locked=false;viewing=null;sel=null;ring.visible=false;
+  applyVis(P());chips();setBar();
+  ['#setup','#results','#pass'].forEach(s=>$(s).hidden=true);
+}
+let saved=[],botLvl='off';try{saved=JSON.parse(localStorage.getItem('olive-names'))||[];botLvl=localStorage.getItem('olive-bot')||'off';if(!BOT[botLvl])botLvl='off'}catch(e){}
+function setupUI(){
+  const fixed={};for(const k of ORDER)if(ch[k]!='random')fixed[k]=ch[k];
+  for(const key of ORDER){const keys=Object.keys(SRC[key]).filter(k=>key!='form'||SHAPES.includes(k));
+    $('#'+key).innerHTML=[['random','Surprise me','Any that fits.'],...keys.map(k=>[k,SRC[key][k].name,SRC[key][k].desc])].map(([k,n,d])=>`<button class="${k!='random'&&!okWith(key,k,fixed)?'off':''}" aria-pressed="${k==ch[key]}" data-g="${key}" data-k="${k}">${n}<span>${d}</span></button>`).join('')}
+  const shapeUsed=!fixed.sys||fixed.sys=='garden'||fixed.sys=='trad';$('#form').style.opacity=shapeUsed?1:.45;
+  $('#np').innerHTML=[1,2,3,4].map(n=>`<button aria-pressed="${n==np}" data-n="${n}">${n}</button>`).join('');
+  $('#bot').innerHTML=[['off','Off'],...Object.entries(BOT).map(([k,v])=>[k,v.name])].map(([k,n])=>`<button aria-pressed="${k==botLvl}" data-b="${k}">${n}</button>`).join('');
+  const cur=[...$('#names').querySelectorAll('input')].map(e=>e.value);
+  $('#names').innerHTML=Array.from({length:np},(_,i)=>`<input aria-label="Name of pruner ${i+1}" maxlength="16" placeholder="Pruner ${i+1}">`).join('');
+  [...$('#names').querySelectorAll('input')].forEach((e,i)=>e.value=cur[i]??saved[i]??'');
+}
+if(saved.length)np=Math.min(4,saved.length);
+setupUI();
+const chosen=()=>resolve(ch);
+for(const id of ORDER)$('#'+id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g,v=b.dataset.k;ch[g]=v;
+  if(v!='random')for(const k of ORDER)if(k!=g&&ch[k]!='random'&&clash(g,v,k,ch[k]))ch[k]='random';
+  setupUI();build(seed,resolve(ch,spec))});
+$('#np').addEventListener('click',e=>{if(e.target.dataset.n){np=+e.target.dataset.n;setupUI()}});
+$('#bot').addEventListener('click',e=>{if(e.target.dataset.b){botLvl=e.target.dataset.b;setupUI()}});
+$('#start').onclick=()=>start(false);
+$('#again').onclick=()=>start(true);
+$('#fresh').onclick=()=>{$('#results').hidden=true;$('#setup').hidden=false};
+$('#passGo').onclick=()=>{$('#pass').hidden=true;locked=false;applyVis(P());setBar()};
+$('#cut').onclick=()=>{if(over){viewing=null;$('#results').hidden=false;setBar()}else if(locked)advance();else cut()};
+$('#fin').onclick=()=>{if(over||anim)return;select(null);P().done=true;chips();otherHumans()?advance():endGame(0)};
+$('#hint').onclick=hint;
+// ---------- perfect pruning demo ----------
+const HOW={
+  sucker:['Sucker at the base','Suckers sprout from the roots and the trunk base. They steal water and vigour from the crown and never fruit. Cut them flush with the trunk or root, leaving no stub, or they sprout again. They come first because they are the easiest win.'],
+  dead:['Dead wood','Grey bark, dry brown leaves, no new growth. Dead wood carries olive knot and bark beetles. Cut back into living wood just outside the branch collar, and take the prunings away from the grove.'],
+  deadtip:['Dead tip','A small grey twig with dry leaves at the end of a shoot. Snip it back to the first living bud or to its base. Small, but it carries the same pests as big dead wood.'],
+  upshoot:['Upright shoot','A little shoot standing straight up from a fruiting branch. Left alone, it becomes a water sprout next year. Thumb it off now, flush with the branch.'],
+  water:['Water sprout','A straight, vertical, vigorous shoot from the top of a limb. It grows wood, not olives, and shades the fruiting shoots below. Remove it right at its base, flush with the limb, so the cut heals cleanly.'],
+  cross:['Crossing branch','This shoot grows sideways across the crown into a neighbouring limb. Where branches rub, bark wears through and disease gets in. Of the two, remove the badly placed one: this one, cut where it leaves its limb.'],
+  inward:['Inward shoot','It heads into the middle of the tree. An olive should be an open cup, with sun and air reaching the inner fruiting wood. Removing this shoot opens the centre. Look from above to see how it fills the gap.'],
+  lowbranch:['Low shoot on the trunk','A trunk shaker grips the trunk below the limbs, so in an intensive grove the trunk is kept clear to roughly a metre. Remove this shoot flush with the trunk while it is small.'],
+  tired:['Tired old limb','Grey, sparse and carrying almost nothing. Old olives are renewed one limb at a time: this limb comes off at its base, and a vigorous young shoot from near the cut is trained to replace it. It is a big cut on purpose.'],
+  rival:['Rival shoot',K=>K.form=='leader'?'A second vertical stem competing with the leader. A hedgerow tree is built on one leader, so remove the rival at its base while it is young.':'A strong vertical shoot from the middle of the young tree. It competes with the limbs you are training and fills the open centre. Remove it at its base.'],
+  toohigh:['Over the height limit','This shoot rises above the top line, about 3.4 m. The over-the-row harvester can\u2019t reach olives up there and the top shades the hedge. Cut it back to the leader.'],
+  alley:['Into the alley','It sticks out across the row, past the pale line about 0.8 m from the trunk. The harvester would break it and it shades the next row. Remove it at the leader.'],
+  neighbor:['Reaching for the neighbour','This branch reaches past the pale ring, halfway to the next tree 6 m away. Crowns that overlap shade each other. Cut it back to where it leaves the limb.'],
+  shape:['Stray shoot','A long whippy shoot sticking out of the crown outline. On an ornamental tree, take it out at its base so the outline stays neat without making the crown bushy.']
+};
+let demo=null,demoT=null;
+function startDemo(){
+  $('#results').hidden=true;select(null);viewing=null;
+  demo={i:0,steps:[{k:'intro'},...FAULTS.flatMap(t=>branches.filter(b=>b.type===t&&b.req)).map(b=>({k:'cut',b})),{k:'end'}]};
+  $('#demo').hidden=false;$('.bar').hidden=true;$('#tip').hidden=$('#turn').hidden=true;$('#toast').className='';showStep();
+}
+function focusOn(b){
+  const sp=b.curve.getPointAt(.5),target=-Math.atan2(sp.x,sp.z);
+  spin={from:world.rotation.y,to:world.rotation.y+(((target-world.rotation.y)%TAU)+3*Math.PI)%TAU-Math.PI,t:0};
+  const rr=Math.hypot(sp.x,sp.z);
+  tgtGoal.set(0,sp.y,rr*.5);
+  zoomGoal=K.newp?.75:b.type=='inward'?.85:['deadtip','upshoot','lowbranch','shape'].includes(b.type)?.42:.62;
+  elevGoal=b.type=='inward'?.8:b.type=='sucker'?.3:.2;
+}
+function showStep(){
+  const st=demo.steps[demo.i],n=demo.steps.length-2,cuts=demo.steps.filter(s=>s.k=='cut');
+  applyVis({removed:new Set(demo.steps.slice(0,demo.i).filter(s=>s.b).map(s=>s.b.id))});
+  select(null);limbGlow(false);
+  let title,text,step;
+  if(st.k=='intro'){limbGlow(true);homeView();step='Before cutting';title='Read the tree first';
+    text=`${K.ageLine}. ${K.goal} Green ${K.newp?'is the stem':K.form=='leader'?'is the leader':'limbs are the structure'}: ${K.newp||K.form=='leader'?'it stays':'they stay'}. Clean first (suckers and dead wood), then shape. ${cuts.length} cuts in all.`}
+  else if(st.k=='cut'){const b=st.b,h=HOW[b.type],same=cuts.filter(s=>s.b.type==b.type),k=same.indexOf(st)+1;
+    select(b);focusOn(b);step=`Cut ${demo.i} of ${n} · ${SAN.includes(b.type)?'cleaning':'shaping'}`;
+    const ht=typeof h[1]=='function'?h[1](K):h[1];
+    title=`${h[0]}${same.length>1?` (${k} of ${same.length})`:''}`;text=(k==1?ht:`Another one. ${ht.split('. ').slice(-1)[0]}`)+` It carries ${fpct(sub(b))} of the foliage. Tool: ${TOOLS[toolFor(b)].name}, ${TOOLS[toolFor(b)].what}.`}
+  else{homeView();const fr=Math.round(cuts.reduce((s,c)=>s+sub(c.b),0)/TOTAL*100);step='Done';title='A perfectly pruned olive';
+    text=`${cuts.length} cuts, ${fr}% of the foliage removed, every fault gone and every healthy shoot kept: ${cuts.reduce((s,c)=>s+rate(c.b).pts,0)} points by the book. ${K.newp?'Almost nothing came off: a new tree needs its leaves.':K.purpose=='orn'?'The outline is clean and open to light.':'The crown is open to light, the structure carries the weight, and the energy goes into olives.'}${K.oneSide?' The unmarked side waits for next year.':''} Light pruning every year beats a hard cut every five.`}
+  $('#dStep').textContent=step;$('#dTitle').textContent=title;$('#dText').textContent=text;$('#dText').scrollTop=0;
+  $('#dProg').style.width=`${demo.i/(demo.steps.length-1)*100}%`;
+  $('#dPrev').disabled=demo.i==0;
+  $('#dNext').textContent=st.k=='intro'?'Start':st.k=='cut'?'Cut it':'Close';
+  setBar();
+}
+function demoNext(){
+  const st=demo.steps[demo.i];
+  if(st.k=='end')return exitDemo();
+  if(anim)return;
+  if(st.k=='cut'){animateCut(st.b,()=>{select(null);drop(st.b);demo.i++;showStep()},false);return}
+  demo.i++;showStep();
+}
+function exitDemo(){
+  cancelAnim();
+  clearInterval(demoT);demoT=null;$('#dAuto').textContent='Play';
+  limbGlow(false);select(null);demo=null;$('#demo').hidden=true;$('.bar').hidden=false;$('#tip').hidden=$('#turn').hidden=false;homeView();
+  if(players.length)applyVis(players[0]);
+  if(over)$('#results').hidden=false;setBar();
+}
+$('#dNext').onclick=demoNext;
+$('#dPrev').onclick=()=>{if(!anim&&demo.i>0){demo.i--;showStep()}};
+$('#dExit').onclick=exitDemo;
+$('#dAuto').onclick=()=>{if(demoT){clearInterval(demoT);demoT=null;$('#dAuto').textContent='Play';return}
+  $('#dAuto').textContent='Pause';demoT=setInterval(()=>{if(!demo)return;if(demo.steps[demo.i].k=='end'){clearInterval(demoT);demoT=null;$('#dAuto').textContent='Play';return}demoNext()},4500)};
+$('#demoB').onclick=startDemo;$('#demoR').onclick=startDemo;
+const clampZ=z=>Math.min(1.6,Math.max(.25,z));
+$('#zin').onclick=()=>zoomGoal=clampZ(zoomGoal*.8);
+$('#zout').onclick=()=>zoomGoal=clampZ(zoomGoal/.8);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomGoal=clampZ(zoomGoal*Math.exp(e.deltaY*.0012))},{passive:false});
+
+const ray=new THREE.Raycaster();let drag=null,vel=0,pinch=null,moveMode=false;const pts=new Map();
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const pmid=()=>{const[a,b]=[...pts.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)||1}};
+function pan(dx,dy){const k=camD*zoomCur*.68/stage.clientHeight,up=new V(0,1,0).applyQuaternion(cam.quaternion),rt=new V(1,0,0).applyQuaternion(cam.quaternion);
+  tgtCur.addScaledVector(rt,-dx*k).addScaledVector(up,dy*k);
+  tgtCur.set(clamp(tgtCur.x,-treeR-1,treeR+1),clamp(tgtCur.y,-.5,treeH+1.5),clamp(tgtCur.z,-treeR-1,treeR+2));tgtGoal.copy(tgtCur)}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{cv.setPointerCapture(e.pointerId)}catch(_){}spin=null;elevGoal=null;
+  if(pts.size>=2){const m=pmid();pinch={d:m.d,z:zoomGoal,x:m.x,y:m.y};drag=null}
+  else drag={id:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,m:0,pan:moveMode||e.button==1||e.button==2||e.shiftKey}});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&pts.size>=2){const m=pmid();zoomGoal=clampZ(pinch.z*pinch.d/m.d);pan(m.x-pinch.x,m.y-pinch.y);pinch.x=m.x;pinch.y=m.y;return}
+  if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.lx,dy=e.clientY-drag.ly;drag.lx=e.clientX;drag.ly=e.clientY;
+  drag.m=Math.max(drag.m,Math.hypot(e.clientX-drag.x,e.clientY-drag.y));
+  if(drag.m>6){if(drag.pan)pan(dx,dy);else{world.rotation.y+=dx*.01;vel=dx*.01;elev=clamp(elev+dy*.006,ELMIN,ELMAX)}}});
+const pend=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(drag&&drag.id===e.pointerId){if(drag.m<=6&&e.type=='pointerup'){vel=0;pick(e)}drag=null}};
+cv.addEventListener('pointerup',pend);cv.addEventListener('pointercancel',pend);
+$('#mv').onclick=()=>{moveMode=!moveMode;$('#mv').setAttribute('aria-pressed',moveMode);$('#tip').textContent=moveMode?'Move mode: drag to slide the view · tap ✥ again to turn':TIP};
+const TIP=$('#tip').textContent;
+$('#gzr').onclick=()=>resetView();
+function resetView(){elevGoal=EL0;zoomGoal=1;tgtGoal.set(0,treeH*.47,0)}
+function pick(e){
+  if(over||locked||anim||!players.length)return;
+  const r=cv.getBoundingClientRect();
+  ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
+  const h=ray.intersectObjects(pickList,false)[0];
+  if(h){const b=owner.get(h.object);select(b===sel?null:b)}
+  else{const t=ray.intersectObjects(tree.children[0].children.filter(o=>o.isMesh),false)[0];if(t)toast('That’s the trunk','Leave it be. Pick a branch.','ok');select(null)}
+}
+addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const kk=e.key.toLowerCase();if(kk=='w')pan(0,40);if(kk=='s')pan(0,-40);if(kk=='a')pan(40,0);if(kk=='d')pan(-40,0);
+  if(e.key=='ArrowUp'){elevGoal=null;elev=Math.min(ELMAX,elev+.12)}if(e.key=='ArrowDown'){elevGoal=null;elev=Math.max(ELMIN,elev-.12)}if(e.key=='ArrowLeft')vel=-.06;if(e.key=='ArrowRight')vel=.06});
+
+function resize(){document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();computeD()}
+function computeD(){const tv=Math.tan(18*Math.PI/180);camD=Math.max((treeH*.5+.3)/tv,(treeR+.3)/(tv*cam.aspect))+treeR*.6}
+function homeView(){zoomGoal=1;tgtGoal.set(0,treeH*.47,0);elevGoal=EL0}
+const ro=new ResizeObserver(resize);ro.observe(stage);ro.observe(document.querySelector('header'));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(50,now-last)/16.7;last=now;
+  if(!reduce)timeU.value=now/1000;
+  stepAnim(dt*16.7/1000);
+  if(spin){spin.t=Math.min(1,spin.t+.04*dt);const k=1-(1-spin.t)**3;world.rotation.y=spin.from+(spin.to-spin.from)*k;if(spin.t>=1)spin=null}
+  else if(!drag){world.rotation.y+=vel*dt;vel*=.92**dt;if(Math.abs(vel)<1e-4)vel=0}
+  if(elevGoal!=null){elev+=(elevGoal-elev)*Math.min(1,.09*dt);if(Math.abs(elevGoal-elev)<.002){elev=elevGoal;elevGoal=null}}
+  zoomCur+=(zoomGoal-zoomCur)*Math.min(1,.15*dt);tgtCur.lerp(tgtGoal,Math.min(1,.1*dt));
+  const cd=camD*zoomCur;cam.position.set(tgtCur.x,tgtCur.y+Math.sin(elev)*cd,tgtCur.z+Math.cos(elev)*cd);cam.up.set(0,1,0);cam.lookAt(tgtCur);
+  const below=cam.position.y<.25;for(const m of groundSet)m.visible=!below;if(soil)soil.visible=!below;
+  if(sel)ring.material.color.setHSL(.13,.9,.5+.15*Math.sin(now/180));
+  for(let i=falling.length-1;i>=0;i--){const f=falling[i];f.life+=dt;
+    if(reduce||f.life>70||f.o.position.y<-.5){tree.remove(f.o);falling.splice(i,1);continue}
+    f.v.y-=.0035*dt;f.o.position.addScaledVector(f.v,dt);f.o.rotateOnAxis(f.ax,.02*dt)}
+  ren.render(scene,cam);requestAnimationFrame(loop);
+}
+build(seed,spec);resize();$('#load').remove();requestAnimationFrame(loop);
+$('#info').textContent='Choose a tree and the pruners to begin.';
+}
+}
+</script>
+</body>
+</html>
