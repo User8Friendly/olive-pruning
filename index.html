@@ -469,6 +469,16 @@ function grow(start,dir,len,droop=0,wig=.1,n=5){
   for(let i=1;i<n;i++){d.add(rv().multiplyScalar(wig));d.y-=droop;d.normalize();p=p.clone().addScaledVector(d,len/(n-1));pts.push(p)}
   return new THREE.CatmullRomCurve3(pts);
 }
+// a living shoot: leaves its parent along d0, bends toward d1 (the light), sways gently, may nod at the tip
+function arc(start,d0,d1,len,o={}){
+  const n=o.n||9,bend=o.bend||.35,w=o.wave??.12,tip=o.tip||0,a=d0.clone().normalize(),z=d1.clone().normalize();
+  const s1=new V().crossVectors(z,Math.abs(z.y)>.9?new V(1,0,0):new V(0,1,0)).normalize(),s2=new V().crossVectors(z,s1).normalize();
+  const ph1=rand()*TAU,ph2=rand()*TAU,f1=1.2+rand()*1.3,f2=1.6+rand()*1.4,pts=[start.clone()];let p=start.clone();
+  for(let i=1;i<n;i++){const t=i/(n-1);let k=Math.min(1,t/bend);k=1-(1-k)*(1-k);
+    const d=a.clone().lerp(z,k).normalize().addScaledVector(s1,Math.sin(t*f1*Math.PI+ph1)*w).addScaledVector(s2,Math.sin(t*f2*Math.PI+ph2)*w*.7);
+    d.y-=tip*t*t;d.normalize();p=p.clone().addScaledVector(d,len/(n-1));pts.push(p)}
+  return new THREE.CatmullRomCurve3(pts);
+}
 // leaf cards: crossed quads, both windings, normals pointing out of the canopy
 function cardGeo(cards,center,rad=0){
   const pos=[],nor=[],uv=[],col=[];
@@ -649,7 +659,7 @@ function addBranch(parent,type,curve,r0,r1,o={}){
     else addBranch(b,o.twigType||'shoot',tc,rt,.003,{endCards:o.per||2,endFrom:.2,olives:o.olives||0,thin:1,tube:{segs:3,rad:5},droopLeaves:o.droopLeaves,size:o.size});
   }
   if(o.upTwig){const p=curve.getPointAt(.4+rand()*.35);
-    addBranch(b,'upshoot',grow(p,new V((rand()-.5)*.15,1,(rand()-.5)*.15),.45+rand()*.25,0,.04,4),.013,.004,{bark:0xb7bf8a,endCards:4,endFrom:.25,size:.24,thin:1,tube:{segs:4,rad:5}})}
+    addBranch(b,'upshoot',arc(p,curve.getTangentAt(.5).add(new V(0,.6,0)),new V((rand()-.5)*.25,1,(rand()-.5)*.25),.45+rand()*.25,{n:7,bend:.35,wave:.1,tip:.1}),.013,.004,{bark:0xb7bf8a,endCards:6,endFrom:.2,size:.22,thin:1,tube:{segs:8,rad:5}})}
   return b;
 }
 const fpct=n=>{const v=n/TOTAL*100;return v==0?'none':v<1?'under 1%':Math.round(v)+'%'};
@@ -744,11 +754,13 @@ function build(seed,sp){
     const hosts=isL?latB.filter(b=>b.curve.getPointAt(0).y<K.H+K.leadLen*.6):limbs.filter(l=>!l.tired).map(l=>l.b);
     const pickH=i=>hosts[i%hosts.length];
     for(let i=0;i<f.water&&hosts.length;i++){const L=pickH(i*3+1),p=L.curve.getPointAt(isL?.3:.4+rand()*.4);
-      addBranch(L,'water',grow(p,new V((rand()-.5)*.1,1,(rand()-.5)*.1),(1.1+rand()*.5)*Math.min(1,(isL?1.6:K.scafLen)/2),0,.025,5),K.lr*.9,.008,{bark:0xb7bf8a,tube:{segs:8,rad:6},endCards:Math.round(9*D),endFrom:.15,size:.26})}
+      const ow=new V(p.x,0,p.z).normalize(),tg=L.curve.getTangentAt(.5);tg.y=0;
+      addBranch(L,'water',arc(p,ow.clone().multiplyScalar(.7).addScaledVector(tg,.5).add(new V(0,.55,0)),new V(ow.x*.18+(rand()-.5)*.14,1,ow.z*.18+(rand()-.5)*.14),(1.1+rand()*.5)*Math.min(1,(isL?1.6:K.scafLen)/2),{n:12,bend:.3,wave:.1,tip:.12}),K.lr*.9,.007,{bark:0xb7bf8a,tube:{segs:16,rad:6},endCards:Math.round(16*D),endFrom:.12,size:.22})}
     for(let i=0;i<f.inward;i++){const L=limbs[(i*2+1)%limbs.length].b,p=L.curve.getPointAt(.35+rand()*.15),out=new V(p.x,0,p.z).normalize();
-      addBranch(L,'inward',grow(p,out.multiplyScalar(-.85).add(new V(0,.45,0)),Math.max(.9*Math.min(1,K.scafLen/2),p.length()*1.1),.03,.1,5),K.lr,.008,{twigs:Math.round(4*D),per:2,endCards:2,olives:1,twigType:'part'})}
+      const lt=L.curve.getTangentAt(.4);
+      addBranch(L,'inward',arc(p,lt.clone().add(new V(0,.3,0)),out.multiplyScalar(-.85).add(new V(0,.4,0)),Math.max(.9*Math.min(1,K.scafLen/2),p.length()*1.1),{n:12,bend:.55,wave:.12,tip:.3}),K.lr,.008,{twigs:Math.round(4*D),per:2,endCards:2,olives:1,twigType:'part'})}
     for(let i=0;i<f.cross;i++){const a=i*2%limbs.length,L=limbs[a].b,M=limbs[(a+1)%limbs.length].b,p=L.curve.getPointAt(.55),tgt=M.curve.getPointAt(.75).add(new V(0,.1,0)),d=tgt.clone().sub(p);
-      addBranch(L,'cross',grow(p,d,d.length()*1.35,.02,.05,5),K.lr,.008,{twigs:Math.round(4*D),per:2,endCards:2,olives:1,twigType:'part'})}
+      addBranch(L,'cross',arc(p,L.curve.getTangentAt(.55).add(new V(0,.2,0)),d,d.length()*1.35,{n:10,bend:.35,wave:.1,tip:.15}),K.lr,.008,{twigs:Math.round(4*D),per:2,endCards:2,olives:1,twigType:'part'})}
     for(let i=0;i<f.rival;i++){
       if(isL){const p=lead.curve.getPointAt(.12+rand()*.1);addBranch(lead,'rival',grow(p,new V((rand()<.5?-1:1)*.22,1,(rand()-.5)*.1),K.leadLen*.65,0,.04,5),K.R*.45,K.R*.1,{tube:{segs:8,rad:6},twigs:Math.round(4*D),per:3,endCards:3,tmin:.5})}
       else{const p=tops[0].p.clone().add(new V(0,-.03,0));addBranch(trunk,'rival',grow(p,new V((rand()-.5)*.12,1,(rand()-.5)*.12),K.scafLen*.85,0,.04,5),K.scafR*.65,K.scafR*.15,{tube:{segs:8,rad:6},twigs:Math.round(4*D),per:3,endCards:3,tmin:.5})}}
@@ -773,7 +785,7 @@ function build(seed,sp){
       addBranch(trunk,'sucker',grow(s,onStem?new V(o.x,.6,o.z):new V(o.x*.15,1,o.z*.15),.07+rand()*.06,0,.1,3),.0025,.0012,{bark:0xb7bf8a,tube:{segs:3,rad:4},endCards:1,endFrom:.6,size:.09});continue}
     const onTrunk=K.young&&k%2&&tcurves.length&&K.sys!='intensive';
     const s=onTrunk?tcurves[0].getPointAt(.35+rand()*.35).addScaledVector(o,K.R*.4):(K.trunks>1?new V(Math.cos(a0+k*TAU/3)*K.R*1.4,0,Math.sin(a0+k*TAU/3)*K.R*1.4):new V()).addScaledVector(o,K.R*(K.strands>1?.55:.85)).setY(.06);
-    addBranch(trunk,'sucker',grow(s,onTrunk?new V(o.x*.8,.7,o.z*.8):new V(o.x*.2,1,o.z*.2),(onTrunk?.35:.6)+rand()*.35,0,.1,4),Math.min(.02,K.R*.45),.006,{bark:0xb7bf8a,tube:{segs:6,rad:5},endCards:6,endFrom:.2,size:.24})}
+    addBranch(trunk,'sucker',arc(s,onTrunk?new V(o.x,.35,o.z):new V(o.x*.6,.8,o.z*.6),new V(o.x*.25,1,o.z*.25),(onTrunk?.35:.6)+rand()*.35,{n:7,bend:.4,wave:.1,tip:.1}),Math.min(.02,K.R*.45),.006,{bark:0xb7bf8a,tube:{segs:10,rad:5},endCards:8,endFrom:.15,size:.22})}
   for(const[p,r] of knots)trunkWood.push({p,r});
   for(const[p,r,sy] of knots){const g=new THREE.SphereGeometry(r,16,12);const pa=g.attributes.position;
     for(let i=0;i<pa.count;i++){const x=pa.getX(i),y=pa.getY(i),z=pa.getZ(i),k=1+.12*Math.sin(x*31+z*17)*Math.sin(y*23);pa.setXYZ(i,x*k,y*k*(sy||.8),z*k)}
