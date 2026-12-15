@@ -618,25 +618,17 @@ const HI=new Map();
 // The tree is drawn as three batched meshes (bark, leaves, olives). Each vertex carries its branch number;
 // a one-row texture says per branch whether it is still there (r), highlighted (g) and see-through (b).
 const visTex={value:null},visW={value:1};let visData=new Uint8Array(4),shadowDirty=true;
-// while a branch is selected, everything else turns dark and grey, so the selected branch stands out
-const DIMCUT=c=>'';
-const DIMCOL='if(uFocus>.5&&vFoc<.5)gl_FragColor.rgb=vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11)))*.45;';
-function focusify(m){m.onBeforeCompile=s=>{s.uniforms.uFocus=uFocus;
-  s.fragmentShader='uniform float uFocus;\n'+s.fragmentShader.replace('void main() {','void main() {\nfloat vFoc=0.;\n'+DIMCUT('fc.x==fc.y')).replace('#include <dithering_fragment>','#include <dithering_fragment>\n'+DIMCOL)};
-  m.customProgramCacheKey=()=>'olivefocus';return m}
 function batchify(m,part,depth){
   const prev=m.onBeforeCompile;
-  m.onBeforeCompile=(s,r)=>{if(prev)prev(s,r);s.uniforms.uVis=visTex;s.uniforms.uVisW=visW;s.uniforms.uFocus=uFocus;
-    s.vertexShader='attribute float bid;attribute float bt;uniform sampler2D uVis;uniform float uVisW;varying vec3 vGlow;varying float vGhost;varying float vBt;varying float vCut;varying float vFoc;\n'+s.vertexShader.replace('#include <project_vertex>',`vec4 vsx=texture2D(uVis,vec2((bid+.5)/uVisW,.5));transformed*=step(.5,vsx.r);vBt=bt;vCut=vsx.a;
-      float gk=floor(vsx.g*255.+.5);vFoc=gk==1.||gk==3.?1.:0.;vGlow=gk==1.?vec3(.29,.22,0.):${part==0?'gk==2.?vec3(.12,.33,.07):':''}vec3(0.);vGhost=vsx.b;
+  m.onBeforeCompile=(s,r)=>{if(prev)prev(s,r);s.uniforms.uVis=visTex;s.uniforms.uVisW=visW;
+    s.vertexShader='attribute float bid;attribute float bt;uniform sampler2D uVis;uniform float uVisW;varying vec3 vGlow;varying float vGhost;varying float vBt;varying float vCut;\n'+s.vertexShader.replace('#include <project_vertex>',`vec4 vsx=texture2D(uVis,vec2((bid+.5)/uVisW,.5));transformed*=step(.5,vsx.r);vBt=bt;vCut=vsx.a;
+      float gk=floor(vsx.g*255.+.5);vGlow=gk==1.?vec3(.29,.22,0.):${part==0?'gk==2.?vec3(.12,.33,.07):':''}vec3(0.);vGhost=vsx.b;
       #include <project_vertex>`);
     s.fragmentShader='varying float vBt;varying float vCut;\n'+s.fragmentShader.replace('void main() {','void main() {\nif(vCut<.999&&vBt>vCut)discard;');
-    if(!depth){s.fragmentShader='varying vec3 vGlow;varying float vGhost;varying float vFoc;uniform float uFocus;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow;')
-        .replace('void main() {','void main() {\n'+DIMCUT(part?'fc.x+fc.y>.5':'fc.x==fc.y')).replace('#include <dithering_fragment>','#include <dithering_fragment>\n'+DIMCOL);
+    if(!depth){s.fragmentShader='varying vec3 vGlow;varying float vGhost;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow;');
       if(part)s.fragmentShader=s.fragmentShader.replace('void main() {','void main() {\nif(vGhost>.5){vec2 fc=floor(mod(gl_FragCoord.xy,3.));if(fc.x+fc.y*3.>1.5)discard;}')}};
   m.customProgramCacheKey=()=>'olivebatch'+part+(depth?'d':'');
   return m}
-const uFocus={value:0};
 const BATCH={bark:batchify(Object.assign(barkMat(0xffffff),{vertexColors:true}),0),leaf:batchify(leafMat(),1),olive:batchify(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.05}),1)};
 const BDEPTH={solid:batchify(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),0,true),leaf:batchify(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:leafTex,alphaTest:.5}),1,true)};
 let batchMeshes=[];
@@ -868,7 +860,7 @@ function build(seed,sp){
   for(const[p,r,sy] of knots){const g=new THREE.SphereGeometry(r,16,12);const pa=g.attributes.position;
     for(let i=0;i<pa.count;i++){const x=pa.getX(i),y=pa.getY(i),z=pa.getZ(i),k=1+.12*Math.sin(x*31+z*17)*Math.sin(y*23);pa.setXYZ(i,x*k,y*k*(sy||.8),z*k)}
     g.computeVertexNormals();g.translate(p.x,p.y,p.z);tg.push(g)}
-  const tm=new THREE.Mesh(merge(tg),focusify(barkMat(K.strands>1?0xd2c8bc:0xffffff)));tm.castShadow=tm.receiveShadow=true;trunk.group.add(tm);
+  const tm=new THREE.Mesh(merge(tg),barkM(K.strands>1?0xd2c8bc:0xffffff));tm.castShadow=tm.receiveShadow=true;trunk.group.add(tm);
   // table olives: this year one side is pruned (the side the ribbon faces)
   const sideDir=isL?new V(0,0,1):new V(Math.cos(a0+1),0,Math.sin(a0+1));
   for(const b of branches){const m=b.curve.getPointAt(.5);b.side=m.x*sideDir.x+m.z*sideDir.z;b.req=!K.oneSide||SAN.includes(b.type)||b.side>0}
@@ -1051,7 +1043,7 @@ function animateCut(b,onCut,restore,onDone,ct=.05){
   const best=placeTool(b,p,Z,rig,kind,set,blade,tilt,prefX,c,p.clone().addScaledVector(c,dist));
   const X=best.X;rig.quaternion.copy(best.q);if(set)set(.3);if(blade)blade.position.set(0,0,0);
   rig.position.copy(p);tree.add(rig);
-  glow(b,true,3);
+  glow(b,false);
   const ghosted=[];
   // move in a little, never closer than the person already was
   const saved={tg:tgtGoal.clone(),z:zoomGoal};
@@ -1194,12 +1186,12 @@ function applyVis(p){const cs=p.cut||NOCUT;
   visChanged();showWounds(p);
   pickList=branches.filter(b=>b.type!=='trunk'&&!gone(b,p.removed)).flatMap(b=>b.pick)}
 
-function glow(b,on,k){(function w(x){setCh(x.id,1,on?k||1:0);x.children.forEach(w)})(b);visChanged()}
+function glow(b,on){(function w(x){setCh(x.id,1,on?1:0);x.children.forEach(w)})(b);visChanged()}
 const limbGlow=on=>{branches.filter(b=>b.type=='scaffold'||b.type=='leader').forEach(b=>setCh(b.id,1,on?2:0));visChanged()};
 let selCut=null;
 function select(b){
   if(sel)glow(sel,false);
-  sel=b;selCut=b?bestCut(b):null;uFocus.value=b?1:0;
+  sel=b;selCut=b?bestCut(b):null;
   if(b)glow(b,true);
   setBar()}
 let tt;
@@ -1289,7 +1281,7 @@ function setBar(){
   if(locked){cut.textContent='Next pruner';cut.disabled=false;$('#info').textContent='Cut made. Pass the device on.';return}
   cut.textContent='Cut';cut.disabled=!sel||!!anim;
   if(anim)return;
-  $('#info').innerHTML=sel?`<b>Branch selected</b> · takes ${fpct(cutLeaves(sel,selCut.t))} of the foliage · ${TOOLS[toolR(radAt(sel,selCut.t))].name} · tap empty space to see the whole tree`:`Tap a branch to select it · ${Math.round(removedFrac(p)*100)}% of the foliage removed so far`;
+  $('#info').innerHTML=sel?`<b>Branch selected</b> · takes ${fpct(cutLeaves(sel,selCut.t))} of the foliage · ${TOOLS[toolR(radAt(sel,selCut.t))].name}`:`Tap a branch to select it · ${Math.round(removedFrac(p)*100)}% of the foliage removed so far`;
 }
 function chips(){
   $('#chips').innerHTML=players.map((p,i)=>`<div class="chip ${i==ci&&!over?'on':''} ${p.done?'done':''}"><b></b><span class="sc">${p.score}</span><div class="dots">${p.log.map(l=>`<i class="${l.cls}"></i>`).join('')}</div></div>`).join('');
@@ -1315,7 +1307,7 @@ function start(sameTree){
   players=names.map(name=>({name,removed:new Set(),cut:new Map(),spread:[],dirty:false,score:0,log:[],done:false}));
   if(botLvl!='off')players.push({name:`Computer · ${BOT[botLvl].name}`,bot:botLvl,removed:new Set(),cut:new Map(),spread:[],dirty:false,score:0,log:[],done:false});
   try{localStorage.setItem('olive-bot',botLvl)}catch(e){}
-  ci=0;over=false;locked=false;viewing=null;sel=null;uFocus.value=0;
+  ci=0;over=false;locked=false;viewing=null;sel=null;
   applyVis(P());chips();setBar();
   ['#setup','#results','#pass'].forEach(s=>$(s).hidden=true);
 }
@@ -1452,10 +1444,9 @@ function pick(e){
   if(over||locked||anim||!players.length)return;
   const r=cv.getBoundingClientRect();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
-  // the selected branch wins a tap even when see-through branches lie in front of it
-  const hs=ray.intersectObjects(pickList,false),h=hs.find(i=>owner.get(i.object)===sel)||hs[0];
+  const h=ray.intersectObjects(pickList,false)[0];
   if(h){const b=owner.get(h.object);select(b===sel?null:b)}
-  else{const t=ray.intersectObjects(tree.children[0].children.filter(o=>o.isMesh),false)[0];if(t&&!sel)toast('That’s the trunk','Leave it be. Pick a branch.','ok');select(null)}
+  else{const t=ray.intersectObjects(tree.children[0].children.filter(o=>o.isMesh),false)[0];if(t)toast('That’s the trunk','Leave it be. Pick a branch.','ok');select(null)}
 }
 addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const kk=e.key.toLowerCase();if(kk=='w')pan(0,40);if(kk=='s')pan(0,-40);if(kk=='a')pan(40,0);if(kk=='d')pan(-40,0);
   if(e.key=='ArrowUp'){elevGoal=null;elev=Math.min(ELMAX,elev+.12)}if(e.key=='ArrowDown'){elevGoal=null;elev=Math.max(ELMIN,elev-.12)}if(e.key=='ArrowLeft')vel=-.06;if(e.key=='ArrowRight')vel=.06});
